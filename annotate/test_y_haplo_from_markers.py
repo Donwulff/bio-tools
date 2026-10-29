@@ -265,7 +265,7 @@ class ResolverTest(unittest.TestCase):
         rows = self.statuses(output)
         self.assertEqual([r[12] for r in rows], ["filtered", "filtered"])
         self.assertEqual([r[13] for r in rows], ["low_gq", "low_dp"])
-        self.assertTrue(all(len(r)==14 for r in rows))
+        self.assertTrue(all(len(r) == len(resolver.OUTPUT_COLUMNS) for r in rows))
         self.assertEqual(Path(f"{output}.derived.tsv").read_text(), "")
         summary = Path(f"{output}.summary.txt").read_text()
         for expected in ("  filtered: 2", "  derived: 0", "  resolved_nonmiss: 0"):

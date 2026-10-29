@@ -10,12 +10,14 @@ import unittest
 from unittest.mock import patch
 
 from marker_schema import OUTPUT_COLUMNS
+from allele_depth import AD_POLICY
 import marker_provenance as provenance
 
 
 def row(pos="1", marker="SYNTHETIC", alt="C", status="derived"):
     return ["chrY", pos, marker, "A", alt, "A", "G-SYNTHETIC", "G2",
-            "1", "40", "10", "variant", status, "."]
+            "1", "40", "10", "variant", status, ".",
+            pos, "A", alt, "2,8", "2", "8", "."]
 
 
 class ProvenanceTest(unittest.TestCase):
@@ -36,6 +38,7 @@ class ProvenanceTest(unittest.TestCase):
 
     def manifest(self):
         return {"schema": provenance.RESOLVER_SCHEMA, "status_columns": list(OUTPUT_COLUMNS),
+                "allele_depth_policy": AD_POLICY,
                 "status_table": provenance.fingerprint(self.table),
                 "marker_sources": [provenance.fingerprint(self.source)],
                 "panel": self.panel([row()])}
@@ -43,8 +46,9 @@ class ProvenanceTest(unittest.TestCase):
     def verify(self, data=None, **kwargs):
         if data is not None:
             provenance.write_json(provenance.companion_path(self.table), data)
+        counts = kwargs.pop("column_counts", {len(row())})
         return provenance.verify_companion(self.table, provenance.fingerprint(self.table),
-                                           self.panel([row()]), **kwargs)
+                                           self.panel([row()]), counts, **kwargs)
 
     def test_hash_framing_and_columns_have_a_fixed_byte_contract(self):
         header = b'["bio-tools.marker-definitions/v1",["chrom","pos","id","ref","alt","aa","hg","isogg"]]\n'
@@ -191,6 +195,33 @@ class ProvenanceTest(unittest.TestCase):
                 provenance.write_json(path, self.manifest())
         self.assertEqual(path.read_text(), "previous\n")
         self.assertFalse(list(self.root.glob("*.tmp")))
+
+    def test_v1_fourteen_column_companions_remain_verifiable(self):
+        from marker_schema import V1_COLUMNS
+        self.table.write_text("\t".join(row()[:14]) + "\n")
+        data = self.manifest()
+        data["schema"] = provenance.V1_RESOLVER_SCHEMA
+        data["status_columns"] = list(V1_COLUMNS)
+        data.pop("allele_depth_policy")
+        self.assertEqual(self.verify(data, column_counts={14})["state"], "verified_table_binding")
+
+    def test_v2_cannot_claim_a_legacy_width_even_when_filtered_out(self):
+        with self.assertRaisesRegex(ValueError, "definitions/schema"):
+            self.verify(self.manifest(), column_counts={14})
+
+    def test_v1_cannot_claim_the_new_ad_schema(self):
+        data = self.manifest()
+        data["schema"] = provenance.V1_RESOLVER_SCHEMA
+        with self.assertRaisesRegex(ValueError, "definitions/schema"):
+            self.verify(data)
+
+    def test_v2_requires_the_known_ad_policy(self):
+        for policy in (None, "future/v3"):
+            with self.subTest(policy=policy):
+                data = self.manifest()
+                data["allele_depth_policy"] = policy
+                with self.assertRaisesRegex(ValueError, "allele-depth"):
+                    self.verify(data)
 
 
 if __name__ == "__main__":

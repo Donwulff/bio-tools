@@ -31,7 +31,7 @@ See also `TODO.md` for pending improvements to build scripts.
 
 ## Testing Guidelines
 - There is no repository-wide test runner. `sh annotate/run_tests.sh` runs the focused annotation
-  suites (synthetic comparator/provenance/reference/resource/backend/supervisor/batch/resolver tests and the local-tree checks).
+  suites (synthetic comparator/provenance/allele-depth/reference/resource/backend/supervisor/batch/resolver tests and the local-tree checks).
 - Validate changes by running the affected script on representative data and checking outputs with domain tools (e.g., `samtools`, `bcftools`).
 - Use `results/` PDFs as qualitative comparisons where relevant.
 - Synthetic marker regressions: `python3 annotate/test_y_haplo_from_markers.py`; local-tree checks:
@@ -124,6 +124,12 @@ In addition to this file:
   or a demand for equal panels. Do not manufacture source provenance for historical outputs.
   Companions can contain private paths/selectors/hashes; keep modern runs external. The new JSON
   sidecars are gitignored, not anonymized, authenticated or a complete run/publication guarantee.
+- AD export shares `annotate/allele_depth.py`; preserve the first 14 status columns and append the
+  seven AD/context fields. V2 provenance declares 21 columns; V1 14-column companions remain
+  supported and the first-eight-column definition hash stays V1. Never use DP as AD, assign a
+  symbolic/block component to a concrete marker, treat missing as zero, sum aliases as molecules,
+  or change calls/ranking weights merely because descriptive AD is available. Check AD declarations
+  from the original input header: regional tools may silently deduplicate/repair malformed metadata.
 - VCF label rankings are heuristic. For the Iceman verdict use committed read-level evidence and
   `markers/tree_local.tsv`; a derived SNP is not by itself a separate downstream node.
 - Preserve dated corrections and preregistered outcomes. Record PR-only work as pending integration;

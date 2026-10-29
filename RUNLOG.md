@@ -1963,3 +1963,64 @@ The exported staged snapshot independently passed all 248 unittest cases, 40 tre
 unsuppressed ShellCheck. Python AST, local Markdown link/anchor, added-line privacy/path and
 protected scientific-file checks passed. Follow-up read-only review independently passed all
 113 targeted provenance/resolver/comparator cases and both quoted-label/reserved-name probes.
+
+## 2026-10-29 - Allele Depth Export
+
+Added descriptive allele-depth export to the canonical marker resolver and comparator. No sample
+analysis, expected-state panel, scoring model, marker definition or registered outcome was changed.
+
+- `allele_depth.py` supplies the shared original-header check and exact-allele projection policy
+  `bio-tools.ad-exact-alleles/v1`. Resolver tables preserve their first 14 columns and append
+  `sample_pos,sample_ref,sample_alt,ad,ad_ancestral,ad_derived,ad_reason`; no separate large data file
+  or new CLI mode is required. The selected sample/record supplies raw AD/context.
+- A valid `Number=R,Type=Integer` declaration, vector cardinality and nonnegative decimal components
+  permit exact allele mapping, including REF/ALT swaps and multiple sample ALTs. Partial components
+  remain missing, not zero; known components can remain visible. Invalid vectors, ambiguous sample
+  alleles or metadata, unknown marker contrasts and incompatible representations withhold counts.
+  SNPs require a one-base sample REF; indels require the complete anchored contrast explicitly in
+  the record. No normalization, complementing, INFO/AD, LAD, DP substitution or read recounting is added.
+- All gVCF blocks, including their anchors, retain raw context but no mapped per-marker AD. This
+  conservative policy avoids spreading block values across markers. Filtered/mixed/missing-GT records
+  can retain descriptive AD without becoming callable or changing existing classification/ranking.
+  Caller AD need not sum to DP and neither is independent molecules; the implementation does not
+  aggregate AD across aliases. See the [policy and primary format references](annotate/README.md#allele_depthpy).
+- Matrix and expected-state reports append the same fields. Legacy 13/14-column tables get unknown
+  counts with `not_exported_legacy`, absent markers get `missing_marker`, and unrecognized extra
+  widths are not guessed to be AD. Pairwise call metrics and existing report column prefixes are
+  unchanged. Complement permission never reorders a source's raw vector in these reports.
+- Resolver and comparison provenance advance to V2 for the new schema. The consumer still verifies
+  V1 14-column companions; V2 requires 21 columns and the known AD policy. Observed widths are checked
+  before ID filtering. First-eight-column marker-definition hashes remain V1 and unchanged by AD,
+  while table/report byte hashes include the new evidence. Old outputs are not relabelled or rerun.
+
+Review found that a malformed duplicate FORMAT declaration could be ignored after a valid one.
+The invalid state is now sticky in either order. A further synthetic indexed probe found that
+`bcftools view -r` can deduplicate/rewrite conflicting original declarations, hiding that state.
+AD policy therefore reads the original header through one shared helper, before regional viewing;
+plain, indexed and temporary `--bgzip-index-input` paths exercise the same check. These are
+AD-specific fail-closed checks, not a claim of complete VCF validation. Follow-up review is recorded
+with the final validation below.
+
+Validation:
+
+```bash
+sh annotate/run_tests.sh
+/snap/shellcheck/current/usr/bin/shellcheck -x -P annotate annotate/run_tests.sh
+git diff --check
+```
+
+The focused suites contain **294 unittest cases and 40 tree checks**: 48 comparator, 24 provenance,
+36 allele-depth, 30 reference, 27 resource/config, 26 backend, 14 supervisor, 38 batch/lifecycle and
+51 resolver cases. Synthetic coverage includes zero versus missing/partial data, array order and
+cardinality, multi-ALT/symbolic/indel representations, declaration ambiguity, sample/record selection,
+block withholding, reference mismatch, filtered/mixed calls, V1/V2 binding/width checks, legacy
+reports and byte-identical ranker output for corresponding 14/21-column evidence. Existing public
+local-tree checks remain unchanged; no private sample files or new genomic results were used.
+Real Picard/GATK conversion, general crosswalk validation and exact reject provenance remain outside
+this patch. No sample/catalogue/reference data was downloaded and nothing was pushed.
+
+The exported staged snapshot independently passed all 294 unittest cases, 40 tree checks and
+unsuppressed ShellCheck. The original-header plain/indexed/temporary-index and tiny native-FASTA
+regressions ran successfully, not skipped. AST, local Markdown link/anchor, added-line privacy/path
+and protected scientific-file checks passed. Follow-up read-only review found no remaining
+actionable issue after the sticky-state and original-header fixes.

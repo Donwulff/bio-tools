@@ -35,7 +35,8 @@ Notes:
   values and excluded site filters produce `filtered`, retaining GT/GQ/DP and the exclusion reason.
   The ranker counts these as no-calls (default weight zero); the comparator retains `filtered`.
 - The original 13 columns remain in order; column 14 is `reason` (`.` for a resolved call).
-  `marker_status.tsv` and `derived.tsv` remain headerless. Older 13-column tables remain readable by
+  Columns 15-21 append allele-depth/context fields (see below). `marker_status.tsv` and `derived.tsv`
+  remain headerless. Older 13/14-column tables remain readable by
   the ranker/comparator, but contain no new filter/reference validation and must not be relabelled.
 - For blocks, DP reports conservative `MIN_DP` when present, otherwise DP. Zero effective block
   depth is not allele evidence; indel markers in blocks remain explicit no-calls. DeepVariant mode
@@ -45,8 +46,8 @@ Notes:
 - New provenance companions are emitted automatically, including when called through a driver.
   Keep each `.marker_status.tsv` with its matching `.provenance.json`; see the contract below.
 - TSV writing now uses consistent CSV-style field quoting (tab delimiter, LF), preserving literal
-  quotes in marker labels through the existing CSV readers. Ordinary unquoted rows keep their bytes;
-  the column order and marker/genotype classification rules are unchanged.
+  quotes in marker labels through the existing CSV readers. Ordinary unquoted field encoding and the
+  first 14 column positions are unchanged; AD does not change marker/genotype classification rules.
 
 Focused annotation regression checks (no sample inputs; indexed-reference checks need pysam):
 
@@ -54,12 +55,65 @@ Focused annotation regression checks (no sample inputs; indexed-reference checks
 sh annotate/run_tests.sh
 ```
 
+### allele_depth.py
+Shared, descriptive FORMAT/AD projection used by the canonical resolver. New runs append these
+seven columns to every status/derived/unplaceable row; no additional data file or CLI switch is needed:
+
+| Column | Meaning |
+|---|---|
+| `sample_pos` | Position of the chosen sample record (the block anchor for a gVCF block) |
+| `sample_ref`, `sample_alt` | Its original REF and ordered ALT strings |
+| `ad` | Its raw FORMAT/AD value, not INFO/AD or DP |
+| `ad_ancestral`, `ad_derived` | Exact allele-matched vector components, or `.` when unavailable |
+| `ad_reason` | `.` for complete mapping, otherwise an AD-specific diagnostic |
+
+AD is allele-indexed, with the reference component followed by ALT components; this follows the
+[VCF specification's FORMAT/AD contract](https://samtools.github.io/hts-specs/VCFv4.5.pdf).
+Policy `bio-tools.ad-exact-alleles/v1` requires a parsed `Number=R,Type=Integer` declaration, matching
+vector length and nonnegative decimal counts or explicit missing entries. The declaration check
+reads the original header, not a regional tool's potentially deduplicated/rewritten header.
+Missing/unsupported or duplicate declarations, malformed FORMAT metadata, malformed vectors and
+duplicate sample alleles preserve raw context but withhold mapped counts. This declaration check
+is not full VCF validation. INFO/AD and local-allele
+LAD are not substitutes. Raw AD comes from the selected sample/record, not a mixture of records.
+
+Ancestral/derived components follow exact allele strings, not GT indices or an assumption that the
+first sample ALT is derived. Sample REF/ALT swaps and multi-ALT records are supported. SNP projection
+requires the same position and a one-base sample REF. Exact indels require both contrast alleles to
+be present and sample REF to be one of them; a shared anchor across differing indel spans is not
+enough. There is no implicit normalization, complementing, liftover or read recounting. The marker
+resolver's existing ancestral/derived inference is unchanged. With `--reference`, AD projection also
+checks the native sample REF independently of genotype/filter eligibility.
+
+`0` is an explicit component value; `.` is unavailable. A partial vector can retain a known component
+with `partial_ad`; an allele absent from the vector gets `ancestral_allele_absent` or
+`derived_allele_absent`, never inferred zero. Symbolic placeholders do not represent a particular base.
+Mapped counts are withheld for **all** gVCF blocks, even at the anchor (`gvcf_block`). Their raw AD and
+anchor remain visible; neither block AD nor MIN_DP is expanded into per-marker support. This is our
+conservative export policy, distinct from native block genotype lookup; see the
+[GATK gVCF/block description](https://gatk.broadinstitute.org/hc/en-us/articles/360035531812-GVCF-Genomic-Variant-Call-Format).
+
+Filtered, mixed or missing-GT records can still have descriptive AD. Their existing status/reason,
+quality gates, ranking weights and expected-panel outcomes do not change. AD is caller-provided
+depth, not independent molecules or a new confidence score. It need not sum to DP; see the
+[GATK AD/DP discussion](https://gatk.broadinstitute.org/hc/en-us/articles/360035531692-VCF-Variant-Call-Format).
+No DP substitution, new AD threshold, per-alias summation or derived-read total is introduced.
+
+The comparator appends the same fields to its matrix and expected-state reports, without reordering
+native AD vectors when complement permission is enabled. Legacy 13/14-column inputs get `.` counts
+and `not_exported_legacy`; absent markers get `missing_marker`. The reserved 21-column layout is
+recognized even without a companion (still unverified); other extra widths get
+`unrecognized_extension`, not guessed AD. Existing report column prefixes and pairwise metrics stay
+unchanged. Modern AD tables remain private analysis outputs outside git.
+
+Synthetic projection/parser/CLI/ranker regressions: `python3 annotate/test_allele_depth.py`.
+
 ### marker_provenance.py
 Shared, versioned fingerprint/JSON helpers for the resolver and comparator. This is artifact
 integrity/provenance bookkeeping, **not** authentication, an official catalogue release label,
 assembly validation or a new scientific result. No old results or expected panels are regenerated.
 
-The resolver writes schema `bio-tools.marker-resolution/v1` with:
+The resolver now writes schema `bio-tools.marker-resolution/v2` with:
 - Raw SHA-256/byte counts for the supplied marker file and available `.tbi`/`.csi` companions.
   Compression bytes and headers count: two gzip representations of the same text can differ.
 - An ordered hash/count of the definitions actually emitted, after the existing parser's chromosome,
@@ -67,6 +121,9 @@ The resolver writes schema `bio-tools.marker-resolution/v1` with:
   this patch neither expands indel support nor changes that policy. VCF duplicates remain rows.
 - A raw SHA-256/byte count binding the complete `.marker_status.tsv`, plus column schema, parser
   policy, filter thresholds, chromosome, input/sample selector and declared reference path.
+  V2 declares the 21-column layout and known AD projection policy. The verifier still accepts V1's
+  original 14-column schema; it checks observed widths before filtering rather than silently
+  reinterpreting old columns. Empty tables are valid under either declared schema.
   Input VCF/gVCF and reference **contents are not hashed**; paths are context, not identity proof.
   The full status table is bound, not every derived/summary output or the whole workflow.
 
@@ -75,7 +132,8 @@ Definition hash contract `bio-tools.marker-definitions/v1`:
 2. For each row, append one ASCII JSON line of the first eight string fields in order:
    `chrom,pos,id,ref,alt,aa,hg,isogg`. JSON uses `ensure_ascii=True`, separators `(',', ':')` and LF.
 3. Preserve strings, row order, labels, allele representation and duplicate multiplicity. GT/GQ/DP,
-   source/status/reason are excluded. These are definition hashes, not biological-equivalence hashes.
+   source/status/reason and the AD extension are excluded. These are definition hashes, not
+   biological-equivalence hashes. This V1 definition hash is unchanged by the V2 status extension.
 
 The comparator automatically verifies a discovered resolver companion's schema, status bytes and
 full ordered definitions **before ID filters or duplicate collapsing**. Stale, malformed, dangling
@@ -85,7 +143,7 @@ hash does not establish that the source was correct, current, official, complete
 Tables without discoverable companions are accepted as `missing_legacy` with a warning; use
 `--require-provenance` to fail instead. Do not invent historical provenance for an old table.
 
-The comparator writes schema `bio-tools.marker-comparison/v1`, recording input and companion byte
+The comparator writes schema `bio-tools.marker-comparison/v2`, recording input and companion byte
 hashes, verification states, ID-list/regex options, key/duplicate/complement policies, optional
 expected-panel source and semantic hash, selected definition hashes/counts, and the bytes of every
 TSV report. Selected definitions are ordered by the lexicographic **comparison key**, not source or
@@ -135,7 +193,7 @@ Ranks clade/path candidates from `*.marker_status.tsv` with tunable scoring:
 - reports simple support-strength summaries from derived marker rows:
   `derived_dp_sum`, `derived_dp_mean`, `derived_dp_max`, `derived_gq_mean`.
 - These DP statistics are depth at derived marker rows, not allele-specific read support or counts
-  of independent molecules; the resolver does not export AD. Scores and `support_ratio` are
+  of independent molecules; exported AD is separate and does not enter these scores. Scores and `support_ratio` are
   descriptive heuristics, not probabilities. Equivalent names can count the same locus repeatedly.
 - Candidate labels synthesized from IDs help locate individual SNPs; they do not establish that
   each SNP defines a distinct branch. Deamination weighting defaults to 0.5 even for modern data.
@@ -460,7 +518,8 @@ That protection includes resolver companions and hardlink aliases. `--require-pr
 valid companions for all datasets; default legacy compatibility is explicitly labelled unverified.
 An old expected-state report requires the matching option or a fresh prefix to prevent stale
 partial reruns. Validation precedes report creation, but later I/O failure is not transactional.
-AD and definitive liftover-loss provenance are not available in the current input schema; see the
+New 21-column inputs also export raw/contextual/mapped AD in the matrix and expected report; old
+tables remain explicitly unknown, not DP-derived. Definitive liftover-loss provenance is still absent; see the
 [comparison guide](LIFTOVER.md#comparing-native-hs1-lifted-hg38-and-direct-hg38) for remaining limits.
 
 ### genos_annotate.sh

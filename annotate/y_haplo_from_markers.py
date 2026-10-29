@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterator, List, Optional, Tuple
 
 from marker_schema import OUTPUT_COLUMNS, derived_allele
+from allele_depth import AD_POLICY, ad_definition_from_header, project_ad
 from marker_provenance import (DigestWriter, PanelHash, RESOLVER_SCHEMA, assert_unchanged,
                                fingerprint, protect_outputs, snapshot, write_json)
 from reference_utils import ReferenceError, indexed_reference
@@ -150,6 +151,8 @@ class SampleRow:
     gq: str
     dp: str
     is_block: bool
+    ad: str = "."
+    ad_definition: str = "missing_ad_definition"
 
 
 def parse_gt(gt: str) -> Tuple[str, Optional[int]]:
@@ -355,6 +358,8 @@ def marker_rows(path: Path, chrom: str = "chrY") -> Iterator[MarkerRow]:
 def sample_rows(path: Path, sample_name: Optional[str], chrom: str = "chrY") -> Iterator[SampleRow]:
     sample_idx: Optional[int] = None
     fmt_idx = 8
+    with open_text(path) as header:
+        ad_definition = ad_definition_from_header(header)
     for line in line_stream_for_chrom(path, chrom):
         if line.startswith("##"):
             continue
@@ -400,6 +405,8 @@ def sample_rows(path: Path, sample_name: Optional[str], chrom: str = "chrY") -> 
             gq=sm.get("GQ", "."),
             dp=dp,
             is_block=is_block,
+            ad=sm.get("AD", "."),
+            ad_definition="duplicate_format_ad" if fmt_keys.count("AD") > 1 else ad_definition,
         )
 
 
@@ -596,6 +603,7 @@ def main() -> int:
 
             fields = [m.chrom, str(m.pos), m.vid, m.ref, m.alt, m.aa, m.hg, m.isogg,
                       gt, gq, dp, source, status, reason]
+            fields.extend(project_ad(m, picked, reference=reference))
             m_writer.writerow(fields)
             panel.add(fields)
 
@@ -658,6 +666,7 @@ def main() -> int:
         "schema": RESOLVER_SCHEMA,
         "scope": "marker sources, emitted definitions and status-table binding; not complete run provenance",
         "status_columns": list(OUTPUT_COLUMNS),
+        "allele_depth_policy": AD_POLICY,
         "marker_sources": marker_sources,
         "marker_parser": {"format": marker_format(marker_path), "policy": "resolver/v1"},
         "panel": panel.description(),

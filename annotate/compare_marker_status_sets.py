@@ -4,8 +4,8 @@ Compare marker-status TSV outputs from y_haplo_from_markers.py across datasets.
 
 Input rows are expected in this column order:
   CHROM POS ID REF ALT AA HG ISOGG GT GQ DP SOURCE STATUS
-Newer tables append REASON; extra columns are accepted. Filtered states remain
-distinct from missing records and explicit no-calls.
+Newer tables append REASON, then seven allele-depth/context fields. Filtered
+states remain distinct from missing records and explicit no-calls.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from marker_schema import CALLABLE, STATUSES, derived_allele
+from marker_schema import AD_COLUMNS, CALLABLE, STATUSES, ad_fields, derived_allele
 from marker_provenance import (COMPARISON_SCHEMA, DigestWriter, PanelHash, assert_unchanged,
                                companion_path, expected_panel, fingerprint, protect_outputs,
                                selected_panel, snapshot, verify_companion, write_json)
@@ -66,20 +66,24 @@ def allele_signature(row: List[str]) -> Optional[Tuple[str, str]]:
 
 
 def load_rows(path: Path, key_mode: str, duplicate_policy: str,
-              id_filter: Optional[set[str]], id_re: Optional[re.Pattern]) -> Tuple[Rows, int, dict]:
+              id_filter: Optional[set[str]], id_re: Optional[re.Pattern]) -> Tuple[Rows, int, dict, set[int]]:
     rows: Rows = {}
     locus_calls = {}
     collapsed = 0
     full_panel = PanelHash()
+    column_counts = set()
     with path.open(encoding="utf-8", newline="") as fh:
         for line, row in enumerate(csv.reader(fh, delimiter="\t"), 1):
             if not row or row[0].startswith("#"):
                 continue
             if [v.lower() for v in row[:3]] == ["chrom", "pos", "id"]:
+                column_counts.add(len(row))
                 continue
             if len(row) < 13:
                 raise ValueError(f"{path}:{line}: expected at least 13 columns")
             full_panel.add(row)
+            column_counts.add(len(row))
+            ad_fields(row)
             marker_id = row[2]
             if id_filter is not None and marker_id not in id_filter:
                 continue
@@ -109,7 +113,7 @@ def load_rows(path: Path, key_mode: str, duplicate_policy: str,
                     raise ValueError(f"{path}:{line}: conflicting alias calls at the same locus")
                 locus_calls[locus] = row[12]
             rows[key] = row
-    return rows, collapsed, full_panel.description()
+    return rows, collapsed, full_panel.description(), column_counts
 
 
 def compare_pair(a: str, b: str, ra: Rows, rb: Rows, keys: set[Key],
@@ -188,7 +192,8 @@ def expected_report(rows_by_ds: Dict[str, Rows], expected: Dict[str, str]):
             counts[outcome] += 1
             details.append([name, marker_id, wanted, status, outcome,
                             *([row[0], row[1], row[8], row[9], row[10], row[13] if len(row) > 13 else "."]
-                              if row else [".", ".", ".", ".", ".", "missing_marker"])])
+                              if row else [".", ".", ".", ".", ".", "missing_marker"]),
+                            *ad_fields(row)])
         summaries.append([name, len(expected), counts["match"] + counts["conflict"],
                           counts["match"], counts["conflict"], counts["unresolved"]])
     return details, summaries
@@ -248,8 +253,8 @@ def main() -> int:
             companion = companion_path(p)
             if companion is not None and (companion.exists() or companion.is_symlink()):
                 identities.append((companion, snapshot(companion)))
-            rows, collapsed, full_panel = load_rows(p, args.key_mode, args.duplicate_policy, id_filter, id_re)
-            resolver = verify_companion(p, record, full_panel, required=args.require_provenance)
+            rows, collapsed, full_panel, column_counts = load_rows(p, args.key_mode, args.duplicate_policy, id_filter, id_re)
+            resolver = verify_companion(p, record, full_panel, column_counts, required=args.require_provenance)
             if resolver["state"] == "missing_legacy":
                 print(f"WARN: no resolver provenance for {name}; source catalogue is unverified", file=sys.stderr)
             if collapsed:
@@ -258,6 +263,7 @@ def main() -> int:
             keys_union.update(rows)
             dataset_provenance.append({"dataset": name, "status_table": record,
                                        "resolver_provenance": resolver,
+                                       "status_column_counts": sorted(column_counts),
                                        "selected_panel": selected_panel(rows),
                                        "collapsed_identical_rows": collapsed})
         pair_rows = [compare_pair(a, b, rows_by_ds[a], rows_by_ds[b], keys_union, args.allow_reverse_complement)
@@ -299,6 +305,8 @@ def main() -> int:
         header.extend([f"{name}.status", f"{name}.GT", f"{name}.DP", f"{name}.GQ", f"{name}.HG"])
     for name, _ in datasets:
         header.extend(f"{name}.{field}" for field in ["CHROM", "POS", "REF", "ALT", "AA", "SOURCE", "reason"])
+    for name, _ in datasets:
+        header.extend(f"{name}.{field}" for field in AD_COLUMNS)
 
     with DigestWriter(matrix_path) as out:
         w = csv.writer(out, delimiter="\t")
@@ -322,6 +330,8 @@ def main() -> int:
                 src = rows_by_ds[name].get(key)
                 row.extend([src[i] for i in (0, 1, 3, 4, 5, 11)] + [src[13] if len(src) > 13 else "."]
                            if src else ["."] * 7)
+            for name, _ in datasets:
+                row.extend(ad_fields(rows_by_ds[name].get(key)))
             w.writerow(row)
     report_records["matrix"] = out.description()
 
@@ -358,7 +368,7 @@ def main() -> int:
     if expected:
         with DigestWriter(outputs["expected"]) as out:
             writer = csv.writer(out, delimiter="\t")
-            writer.writerow(["dataset", "ID", "expected", "status", "comparison", "CHROM", "POS", "GT", "GQ", "DP", "reason"])
+            writer.writerow(["dataset", "ID", "expected", "status", "comparison", "CHROM", "POS", "GT", "GQ", "DP", "reason", *AD_COLUMNS])
             writer.writerows(expected_rows)
         report_records["expected"] = out.description()
 

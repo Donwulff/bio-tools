@@ -379,8 +379,13 @@ including IDs missing from the input. Filtered/ambiguous/no-call states remain u
 ancestral conflicts. This is an explicit expected-panel comparison, not automatic tree/path
 construction or proof of the expected states. Missing marker rows alone do not prove liftover
 rejection: unqueried panel entries and rejected coordinates still need separate provenance.
-The input schema has no allele-specific AD, so the comparator does not invent supporting-read
-counts. See [the comparator options](README.md#compare_marker_status_setspy).
+New resolver runs append raw AD/sample context and exact ancestral/derived components; the
+comparator carries them into matrix/expected reports. It does not infer AD from legacy DP, turn
+unavailable values into zero, normalize indel representations, or treat symbolic/block depths as
+specific-allele support. All blocks retain raw anchor context but have no mapped per-marker AD,
+including at the anchor. Filter/GT statuses and scores are unchanged by these descriptive counts.
+See [AD policy and schema compatibility](README.md#allele_depthpy) and
+[the comparator options](README.md#compare_marker_status_setspy).
 
 New resolver runs automatically emit `.provenance.json` companions binding catalogue bytes,
 effective emitted definitions and the status table. The comparator verifies discovered companions
@@ -389,7 +394,10 @@ Use `--require-provenance` for newly resolved inputs when legacy/unverified tabl
 Preserve the `.marker_status.tsv`/`.provenance.json` pairs. Native/lifted definitions can legitimately
 hash differently; matching hashes or valid table bindings do not verify the coordinate crosswalk,
 expected states, catalogue freshness or accuracy. See the [versioned contract and privacy limits](README.md#marker_provenancepy).
-These panel hashes do not supply chain/FASTA/tool hashes, AD or locus-specific reject provenance,
+V2 resolver provenance declares the 21-column AD extension and policy; V1 14-column companions
+remain verifiable, and definition hashes are unchanged. AD changes the complete table binding,
+not the marker panel hash. These hashes still do not supply chain/FASTA/tool hashes or
+locus-specific reject provenance,
 and do not turn Picard gVCF conversion into a validated operation.
 
 Within a trusted expected Y path, review ancestral/derived conflicts, equivalent-marker support,

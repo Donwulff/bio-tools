@@ -10,8 +10,9 @@ import sys
 import tempfile
 import unittest
 
-from marker_schema import OUTPUT_COLUMNS
-from marker_provenance import PanelHash, RESOLVER_SCHEMA, companion_path, fingerprint, write_json
+from marker_schema import AD_COLUMNS, OUTPUT_COLUMNS, V1_COLUMNS
+from allele_depth import AD_POLICY
+from marker_provenance import PanelHash, RESOLVER_SCHEMA, V1_RESOLVER_SCHEMA, companion_path, fingerprint, write_json
 
 HERE = Path(__file__).resolve().parent
 
@@ -68,14 +69,16 @@ class ComparatorTest(unittest.TestCase):
             panel = PanelHash()
             for fields in rows:
                 panel.add(fields)
-            write_json(companion_path(path), {"schema": RESOLVER_SCHEMA,
-                "status_columns": list(OUTPUT_COLUMNS), "status_table": fingerprint(path),
+            extended = len(rows[0]) == len(OUTPUT_COLUMNS)
+            write_json(companion_path(path), {"schema": RESOLVER_SCHEMA if extended else V1_RESOLVER_SCHEMA,
+                "status_columns": list(OUTPUT_COLUMNS if extended else V1_COLUMNS),
+                "allele_depth_policy": AD_POLICY if extended else None, "status_table": fingerprint(path),
                 "marker_sources": [fingerprint(source)], "panel": panel.description()})
 
     def test_comparison_provenance_marks_legacy_and_binds_every_report(self):
         self.run_cli()
         metadata = self.provenance()
-        self.assertEqual(metadata["schema"], "bio-tools.marker-comparison/v1")
+        self.assertEqual(metadata["schema"], "bio-tools.marker-comparison/v2")
         self.assertEqual(metadata["datasets"][0]["status_table"], fingerprint(self.a))
         self.assertEqual({r["resolver_provenance"]["state"] for r in metadata["datasets"]}, {"missing_legacy"})
         for kind, record in metadata["reports"].items():
@@ -163,7 +166,7 @@ class ComparatorTest(unittest.TestCase):
         self.assertEqual(path.read_text(), "previous manifest\n")
         self.assertFalse(Path(f"{self.out}.matrix.tsv").exists())
         self.run_cli("--force")
-        self.assertEqual(self.provenance()["schema"], "bio-tools.marker-comparison/v1")
+        self.assertEqual(self.provenance()["schema"], "bio-tools.marker-comparison/v2")
 
     def test_real_resolver_outputs_have_automatically_accepted_companions(self):
         self.resolve_inputs()
@@ -372,6 +375,58 @@ class ComparatorTest(unittest.TestCase):
         expected.write_text("SYNTHETIC1\tderived\n")
         self.run_cli("--expected-states", str(expected))
         self.run_cli("--force", ok=False)
+
+    def test_mixed_v1_v2_verified_tables_export_ad_without_dp_substitution(self):
+        fields = ["1", "A", "C", "2,8", "2", "8", "."]
+        self.verified_inputs([row() + fields], [row()])
+        self.run_cli("--require-provenance")
+        matrix = self.report("matrix")[0]
+        self.assertEqual([matrix[f"a.{name}"] for name in AD_COLUMNS], fields)
+        self.assertEqual([matrix[f"b.{name}"] for name in AD_COLUMNS], ["."] * 6 + ["not_exported_legacy"])
+        self.assertEqual(self.report("pairwise")[0]["callable_same"], "1")
+
+    def test_expected_report_preserves_filtered_depth_and_missingness(self):
+        expected = self.root / "expected.tsv"
+        expected.write_text("SYNTHETIC1\tderived\nSECOND\tancestral\n")
+        fields = ["1", "A", "C", "2,8", "2", "8", "."]
+        self.write(self.a, [row(status="filtered", reason="low_gq") + fields])
+        self.run_cli("--expected-states", str(expected))
+        rows = self.report("expected")
+        a = {r["ID"]: r for r in rows if r["dataset"] == "a"}
+        self.assertEqual(a["SYNTHETIC1"]["comparison"], "unresolved")
+        self.assertEqual(a["SYNTHETIC1"]["ad_derived"], "8")
+        self.assertEqual(a["SYNTHETIC1"]["reason"], "low_gq")
+        self.assertEqual(a["SECOND"]["ad_derived"], ".")
+        self.assertEqual(a["SECOND"]["ad_reason"], "missing_marker")
+
+    def test_complement_permission_does_not_reorder_native_ad_vectors(self):
+        self.write(self.a, [row() + ["1", "A", "C", "2,8", "2", "8", "."]])
+        self.write(self.b, [row(pos=8, ref="T", alt="G", aa="T") + ["8", "G", "T", "8,2", "2", "8", "."]])
+        self.run_cli("--key-mode", "id", "--allow-reverse-complement")
+        matrix = self.report("matrix")[0]
+        self.assertEqual((matrix["a.ad"], matrix["b.ad"]), ("2,8", "8,2"))
+        self.assertEqual((matrix["a.ad_derived"], matrix["b.ad_derived"]), ("8", "8"))
+
+    def test_invalid_mapped_depth_is_not_silently_exported(self):
+        self.write(self.a, [row() + ["1", "A", "C", "2,8", "-2", "8", "."]])
+        self.run_cli("--id-regex", "^NOT_SELECTED$", ok=False)
+        self.assert_no_reports()
+
+    def test_unknown_extra_columns_are_not_guessed_to_be_ad(self):
+        self.write(self.a, [row() + ["not AD"]])
+        self.run_cli()
+        self.assertEqual(self.report("matrix")[0]["a.ad"], ".")
+        self.assertEqual(self.report("matrix")[0]["a.ad_reason"], "unrecognized_extension")
+
+    def test_schema_width_mismatch_is_rejected_before_filtered_comparison(self):
+        self.verified_inputs([row() + ["1", "A", "C", "2,8", "2", "8", "."]], [row()])
+        path = companion_path(self.a)
+        data = json.loads(path.read_text())
+        data["schema"] = V1_RESOLVER_SCHEMA
+        data["status_columns"] = list(V1_COLUMNS)
+        write_json(path, data)
+        self.run_cli("--id-regex", "^NOT_SELECTED$", ok=False)
+        self.assert_no_reports()
 
 
 if __name__ == "__main__":

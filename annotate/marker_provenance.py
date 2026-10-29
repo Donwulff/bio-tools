@@ -8,11 +8,14 @@ from pathlib import Path
 import re
 import tempfile
 
-from marker_schema import OUTPUT_COLUMNS
+from marker_schema import OUTPUT_COLUMNS, V1_COLUMNS
+from allele_depth import AD_POLICY
 
 
-RESOLVER_SCHEMA = "bio-tools.marker-resolution/v1"
-COMPARISON_SCHEMA = "bio-tools.marker-comparison/v1"
+V1_RESOLVER_SCHEMA = "bio-tools.marker-resolution/v1"
+RESOLVER_SCHEMA = "bio-tools.marker-resolution/v2"
+RESOLVER_COLUMNS = {V1_RESOLVER_SCHEMA: V1_COLUMNS, RESOLVER_SCHEMA: OUTPUT_COLUMNS}
+COMPARISON_SCHEMA = "bio-tools.marker-comparison/v2"
 DEFINITION_SCHEMA = "bio-tools.marker-definitions/v1"
 DEFINITION_COLUMNS = OUTPUT_COLUMNS[:8]
 
@@ -161,7 +164,7 @@ def _valid_fingerprint(record):
             and re.fullmatch(r"[0-9a-f]{64}", record["sha256"]) is not None)
 
 
-def verify_companion(table, table_record, panel, *, required=False):
+def verify_companion(table, table_record, panel, column_counts, *, required=False):
     path = companion_path(table)
     if path is None or not (path.exists() or path.is_symlink()):
         if required:
@@ -174,14 +177,18 @@ def verify_companion(table, table_record, panel, *, required=False):
     with path.open(encoding="utf-8") as handle:
         data = json.load(handle, object_pairs_hook=_unique_object)
     assert_unchanged(path, before)
-    if not isinstance(data, dict) or data.get("schema") != RESOLVER_SCHEMA:
+    if not isinstance(data, dict) or not isinstance(data.get("schema"), str) or data["schema"] not in RESOLVER_COLUMNS:
         raise ValueError(f"unsupported resolver provenance schema: {path}")
+    columns = RESOLVER_COLUMNS[data["schema"]]
+    if data["schema"] == RESOLVER_SCHEMA and data.get("allele_depth_policy") != AD_POLICY:
+        raise ValueError(f"unsupported allele-depth provenance policy: {path}")
     binding = data.get("status_table")
     if not _valid_fingerprint(binding) or any(binding[k] != table_record[k] for k in ("sha256", "size_bytes")):
         raise ValueError(f"status table does not match resolver provenance: {table}")
     observed = data.get("panel")
     if (not isinstance(observed, dict) or type(observed.get("rows")) is not int
-            or observed != panel or data.get("status_columns") != list(OUTPUT_COLUMNS)):
+            or observed != panel or data.get("status_columns") != list(columns)
+            or not column_counts.issubset({len(columns)})):
         raise ValueError(f"marker definitions/schema do not match resolver provenance: {table}")
     sources = data.get("marker_sources")
     if not isinstance(sources, list) or not sources or not all(_valid_fingerprint(r) for r in sources):
