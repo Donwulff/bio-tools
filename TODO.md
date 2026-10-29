@@ -25,11 +25,14 @@ registered thresholds or rerun sample analyses.
    advertising that capability. See [annotate/LIFTOVER.md](annotate/LIFTOVER.md).
 8. Comparator: duplicate/conflict safeguards, callable-only metrics and explicit expected-panel
    denominators are implemented and synthetic-tested. Remaining: allele-depth export (not in the
-   status schema), trusted coordinate/allele crosswalks and exact panel hashes, and actual
+   status schema), trusted coordinate/allele crosswalks, and actual
    liftover-reject provenance. Missing table IDs must not be labelled rejected loci automatically.
+   Versioned source/table bindings, exact selected/expected panel hashes and report byte hashes are
+   now shared with the resolver (synthetic-tested); legacy tables remain explicitly unverified.
 9. Marker resolution: interior gVCF lookup and all-state quality filtering are implemented with
    synthetic regressions (`annotate/test_y_haplo_from_markers.py`). Existing sample outputs were
-   not regenerated. Remaining: exact panel hashes, broader reference/allele-orientation validation,
+   not regenerated. Source/emitted-panel hashes and status companions are implemented. Remaining:
+   broader reference/allele-orientation validation,
    and matched-panel expected-path QC; block-indel interpretation remains unsupported.
 10. Ranking/reports: comparator output/stale-report guards are implemented; other drivers still
     need stronger rerun freshness and schema tracking. Separate descriptive

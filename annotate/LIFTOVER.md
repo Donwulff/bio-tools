@@ -382,6 +382,16 @@ rejection: unqueried panel entries and rejected coordinates still need separate 
 The input schema has no allele-specific AD, so the comparator does not invent supporting-read
 counts. See [the comparator options](README.md#compare_marker_status_setspy).
 
+New resolver runs automatically emit `.provenance.json` companions binding catalogue bytes,
+effective emitted definitions and the status table. The comparator verifies discovered companions
+before applying filters and records its exact selected/expected panel hashes and report bytes.
+Use `--require-provenance` for newly resolved inputs when legacy/unverified tables are not acceptable.
+Preserve the `.marker_status.tsv`/`.provenance.json` pairs. Native/lifted definitions can legitimately
+hash differently; matching hashes or valid table bindings do not verify the coordinate crosswalk,
+expected states, catalogue freshness or accuracy. See the [versioned contract and privacy limits](README.md#marker_provenancepy).
+These panel hashes do not supply chain/FASTA/tool hashes, AD or locus-specific reject provenance,
+and do not turn Picard gVCF conversion into a validated operation.
+
 Within a trusted expected Y path, review ancestral/derived conflicts, equivalent-marker support,
 DP, allele-specific AD, GQ and BAM-level MAPQ/strand evidence. Count unique loci and molecules rather
 than every alias independently. Current `derived_dp_sum/mean/max` describe depth at derived marker

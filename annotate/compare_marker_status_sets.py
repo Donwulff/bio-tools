@@ -20,6 +20,9 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from marker_schema import CALLABLE, STATUSES, derived_allele
+from marker_provenance import (COMPARISON_SCHEMA, DigestWriter, PanelHash, assert_unchanged,
+                               companion_path, expected_panel, fingerprint, protect_outputs,
+                               selected_panel, snapshot, verify_companion, write_json)
 
 
 Key = Tuple[str, ...]
@@ -63,10 +66,11 @@ def allele_signature(row: List[str]) -> Optional[Tuple[str, str]]:
 
 
 def load_rows(path: Path, key_mode: str, duplicate_policy: str,
-              id_filter: Optional[set[str]], id_re: Optional[re.Pattern]) -> Tuple[Rows, int]:
+              id_filter: Optional[set[str]], id_re: Optional[re.Pattern]) -> Tuple[Rows, int, dict]:
     rows: Rows = {}
     locus_calls = {}
     collapsed = 0
+    full_panel = PanelHash()
     with path.open(encoding="utf-8", newline="") as fh:
         for line, row in enumerate(csv.reader(fh, delimiter="\t"), 1):
             if not row or row[0].startswith("#"):
@@ -75,6 +79,7 @@ def load_rows(path: Path, key_mode: str, duplicate_policy: str,
                 continue
             if len(row) < 13:
                 raise ValueError(f"{path}:{line}: expected at least 13 columns")
+            full_panel.add(row)
             marker_id = row[2]
             if id_filter is not None and marker_id not in id_filter:
                 continue
@@ -104,7 +109,7 @@ def load_rows(path: Path, key_mode: str, duplicate_policy: str,
                     raise ValueError(f"{path}:{line}: conflicting alias calls at the same locus")
                 locus_calls[locus] = row[12]
             rows[key] = row
-    return rows, collapsed
+    return rows, collapsed, full_panel.description()
 
 
 def compare_pair(a: str, b: str, ra: Rows, rb: Rows, keys: set[Key],
@@ -210,6 +215,8 @@ def main() -> int:
     ap.add_argument("--allow-reverse-complement", action="store_true",
                     help="allow complemented single-base marker definitions in ID mode; does not verify the coordinate mapping")
     ap.add_argument("--expected-states", help="TSV of ID and expected derived/ancestral state for explicit path QC")
+    ap.add_argument("--require-provenance", action="store_true",
+                    help="require resolver companions with verified table/definition binding for every input")
     ap.add_argument("--force", action="store_true", help="replace existing reports (never input files)")
     args = ap.parse_args()
     if args.allow_reverse_complement and args.key_mode != "id":
@@ -226,16 +233,33 @@ def main() -> int:
             if not p.is_file():
                 raise ValueError(f"input file not found: {p}")
             datasets.append((name, p))
+        auxiliary = [Path(p) for p in (args.id_list, args.expected_states) if p]
+        # Pin all files before parsing their contents, including filter panels.
+        identities = [(path, snapshot(path)) for path in auxiliary]
+        auxiliary_records = {str(path): fingerprint(path) for path in auxiliary}
         id_filter = load_id_filter(Path(args.id_list)) if args.id_list else None
         id_re = re.compile(args.id_regex) if args.id_regex else None
         rows_by_ds: Dict[str, Rows] = {}
         keys_union: set[Key] = set()
+        dataset_provenance = []
         for name, p in datasets:
-            rows, collapsed = load_rows(p, args.key_mode, args.duplicate_policy, id_filter, id_re)
+            identities.append((p, snapshot(p)))
+            record = fingerprint(p)
+            companion = companion_path(p)
+            if companion is not None and (companion.exists() or companion.is_symlink()):
+                identities.append((companion, snapshot(companion)))
+            rows, collapsed, full_panel = load_rows(p, args.key_mode, args.duplicate_policy, id_filter, id_re)
+            resolver = verify_companion(p, record, full_panel, required=args.require_provenance)
+            if resolver["state"] == "missing_legacy":
+                print(f"WARN: no resolver provenance for {name}; source catalogue is unverified", file=sys.stderr)
             if collapsed:
                 print(f"WARN: collapsed {collapsed} identical duplicate rows in {name}", file=sys.stderr)
             rows_by_ds[name] = rows
             keys_union.update(rows)
+            dataset_provenance.append({"dataset": name, "status_table": record,
+                                       "resolver_provenance": resolver,
+                                       "selected_panel": selected_panel(rows),
+                                       "collapsed_identical_rows": collapsed})
         pair_rows = [compare_pair(a, b, rows_by_ds[a], rows_by_ds[b], keys_union, args.allow_reverse_complement)
                      for (a, _), (b, _) in combinations(datasets, 2)]
         expected = load_expected(Path(args.expected_states)) if args.expected_states else {}
@@ -247,22 +271,27 @@ def main() -> int:
 
         outputs = {kind: Path(f"{args.out_prefix}.{kind}.tsv") for kind in
                    (["matrix", "summary", "pairwise", "expected"] if expected else ["matrix", "summary", "pairwise"])}
+        outputs["provenance"] = Path(f"{args.out_prefix}.provenance.json")
         if not expected and Path(f"{args.out_prefix}.expected.tsv").exists():
             raise ValueError("an old expected-state report exists; use a fresh prefix or supply --expected-states")
-        inputs = {p.resolve() for _, p in datasets}
-        inputs.update(Path(p).resolve() for p in (args.id_list, args.expected_states) if p)
+        # Reserve inferred companion names even for legacy tables without one:
+        # a comparison manifest must never masquerade as resolver provenance.
+        reserved = [path for path, _ in identities]
+        reserved += [companion_path(p) for _, p in datasets if companion_path(p) is not None]
+        protect_outputs(outputs.values(), reserved)
         for path in outputs.values():
-            if path.resolve() in inputs:
-                raise ValueError(f"report would overwrite an input file: {path}")
             if path.exists() and not path.is_file():
                 raise ValueError(f"report path is not a file: {path}")
             if (path.exists() or path.is_symlink()) and not args.force:
                 raise ValueError(f"output exists: {path}; use a fresh prefix or --force")
+        for path, identity in identities:
+            assert_unchanged(path, identity)
         outputs["matrix"].parent.mkdir(parents=True, exist_ok=True)
     except (ValueError, OSError, re.error) as exc:
         raise SystemExit(f"ERROR: {exc}") from None
 
     matrix_path, summary_path = outputs["matrix"], outputs["summary"]
+    report_records = {}
 
     # Matrix output
     header = ["CHROM", "POS", "ID"]
@@ -271,7 +300,7 @@ def main() -> int:
     for name, _ in datasets:
         header.extend(f"{name}.{field}" for field in ["CHROM", "POS", "REF", "ALT", "AA", "SOURCE", "reason"])
 
-    with matrix_path.open("w", encoding="utf-8", newline="") as out:
+    with DigestWriter(matrix_path) as out:
         w = csv.writer(out, delimiter="\t")
         w.writerow(header)
         if args.key_mode == "id":
@@ -294,6 +323,7 @@ def main() -> int:
                 row.extend([src[i] for i in (0, 1, 3, 4, 5, 11)] + [src[13] if len(src) > 13 else "."]
                            if src else ["."] * 7)
             w.writerow(row)
+    report_records["matrix"] = out.description()
 
     # Per-dataset status counts
     status_counts: Dict[str, Counter] = {}
@@ -304,7 +334,7 @@ def main() -> int:
             c[src[12] if src else "missing"] += 1
         status_counts[name] = c
 
-    with summary_path.open("w", encoding="utf-8", newline="") as out:
+    with DigestWriter(summary_path) as out:
         w = csv.writer(out, delimiter="\t")
         w.writerow(["dataset", "status", "count"])
         for name, _ in datasets:
@@ -318,20 +348,41 @@ def main() -> int:
         w.writerow(["dataset_a", "dataset_b", "same_status", "different_status", "derived_ancestral_flips"])
         for r in pair_rows:
             w.writerow([r[k] for k in ("dataset_a", "dataset_b", "same_status", "different_status", "derived_ancestral_flips")])
+    report_records["summary"] = out.description()
 
-    with outputs["pairwise"].open("w", encoding="utf-8", newline="") as out:
+    with DigestWriter(outputs["pairwise"]) as out:
         writer = csv.DictWriter(out, fieldnames=PAIR_COLUMNS, delimiter="\t")
         writer.writeheader()
         writer.writerows(pair_rows)
+    report_records["pairwise"] = out.description()
     if expected:
-        with outputs["expected"].open("w", encoding="utf-8", newline="") as out:
+        with DigestWriter(outputs["expected"]) as out:
             writer = csv.writer(out, delimiter="\t")
             writer.writerow(["dataset", "ID", "expected", "status", "comparison", "CHROM", "POS", "GT", "GQ", "DP", "reason"])
             writer.writerows(expected_rows)
+        report_records["expected"] = out.description()
+
+    for path, identity in identities:
+        assert_unchanged(path, identity)
+    write_json(outputs["provenance"], {
+        "schema": COMPARISON_SCHEMA,
+        "scope": "input/output byte binding and selected marker panels; not identity or accuracy validation",
+        "selection": {"key_mode": args.key_mode, "duplicate_policy": args.duplicate_policy,
+                      "allow_reverse_complement": args.allow_reverse_complement,
+                      "id_regex": args.id_regex, "require_provenance": args.require_provenance,
+                      "id_list": auxiliary_records.get(str(Path(args.id_list))) if args.id_list else None},
+        "expected_states": ({"file": auxiliary_records[str(Path(args.expected_states))],
+                             "panel": expected_panel(expected)} if expected else None),
+        "datasets": dataset_provenance,
+        "reports": report_records,
+    })
 
     print("Done. " + " ".join(f"{kind}={path}" for kind, path in outputs.items()))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"ERROR: {exc}") from None

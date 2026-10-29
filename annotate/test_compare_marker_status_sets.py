@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from marker_schema import OUTPUT_COLUMNS
+from marker_provenance import PanelHash, RESOLVER_SCHEMA, companion_path, fingerprint, write_json
 
 HERE = Path(__file__).resolve().parent
 
@@ -50,6 +54,141 @@ class ComparatorTest(unittest.TestCase):
 
     def assert_no_reports(self):
         self.assertFalse(list(self.root.glob("comparison.*.tsv")))
+        self.assertFalse(Path(f"{self.out}.provenance.json").exists())
+
+    def provenance(self):
+        return json.loads(Path(f"{self.out}.provenance.json").read_text())
+
+    def verified_inputs(self, rows_a=None, rows_b=None):
+        self.a, self.b = self.root / "a.marker_status.tsv", self.root / "b.marker_status.tsv"
+        source = self.root / "synthetic-catalogue.txt"
+        source.write_text("synthetic catalogue bytes, not biological data\n")
+        for path, rows in ((self.a, rows_a or [row()]), (self.b, rows_b or [row()])):
+            self.write(path, rows)
+            panel = PanelHash()
+            for fields in rows:
+                panel.add(fields)
+            write_json(companion_path(path), {"schema": RESOLVER_SCHEMA,
+                "status_columns": list(OUTPUT_COLUMNS), "status_table": fingerprint(path),
+                "marker_sources": [fingerprint(source)], "panel": panel.description()})
+
+    def test_comparison_provenance_marks_legacy_and_binds_every_report(self):
+        self.run_cli()
+        metadata = self.provenance()
+        self.assertEqual(metadata["schema"], "bio-tools.marker-comparison/v1")
+        self.assertEqual(metadata["datasets"][0]["status_table"], fingerprint(self.a))
+        self.assertEqual({r["resolver_provenance"]["state"] for r in metadata["datasets"]}, {"missing_legacy"})
+        for kind, record in metadata["reports"].items():
+            self.assertEqual(record, fingerprint(Path(f"{self.out}.{kind}.tsv")))
+
+    def test_resolver_binding_is_verified_before_comparison(self):
+        self.verified_inputs()
+        self.run_cli("--require-provenance")
+        metadata = self.provenance()
+        self.assertEqual({r["resolver_provenance"]["state"] for r in metadata["datasets"]}, {"verified_table_binding"})
+        self.assertTrue(metadata["selection"]["require_provenance"])
+
+    def test_require_provenance_never_silently_accepts_legacy_tables(self):
+        result = self.run_cli("--require-provenance", ok=False)
+        self.assertIn("provenance required", result.stderr)
+        self.assert_no_reports()
+
+    def test_stale_resolver_sidecar_is_rejected_even_when_changed_row_is_filtered_out(self):
+        self.verified_inputs()
+        self.write(self.a, [row(status="ancestral")])
+        result = self.run_cli("--id-regex", "^NOT_SELECTED$", ok=False)
+        self.assertIn("does not match", result.stderr)
+        self.assert_no_reports()
+
+    def test_malformed_present_companion_is_not_treated_as_legacy(self):
+        self.verified_inputs()
+        companion_path(self.a).write_text("malformed JSON\n")
+        self.run_cli(ok=False)
+        self.assert_no_reports()
+
+    def test_selected_panel_hash_ignores_calls_and_input_order_but_not_definitions(self):
+        first, second = row(), row(2, "SECOND")
+        self.verified_inputs([first, second], [row(2, "SECOND", "ancestral"), row(status="ancestral")])
+        self.run_cli("--require-provenance")
+        a, b = self.provenance()["datasets"]
+        self.assertEqual(a["selected_panel"], b["selected_panel"])
+        self.assertNotEqual(a["status_table"]["sha256"], b["status_table"]["sha256"])
+        self.assertNotEqual(a["resolver_provenance"]["resolver"]["panel"],
+                            b["resolver_provenance"]["resolver"]["panel"])
+
+    def test_filter_and_expected_state_sources_are_hashed_with_relative_paths(self):
+        ids = self.root / "ids.txt"
+        ids.write_text("SYNTHETIC1\n")
+        expected = self.root / "expected.tsv"
+        expected.write_text("id\tstatus\nSYNTHETIC1\tderived\n")
+        self.write(self.a, [row(), row(2, "NOT_SELECTED")])
+        self.run_cli("--id-list", "./ids.txt", "--id-regex", "^SYNTHETIC", "--expected-states", "./expected.tsv")
+        metadata = self.provenance()
+        self.assertEqual(metadata["selection"]["id_list"]["sha256"], fingerprint(ids)["sha256"])
+        self.assertEqual(metadata["selection"]["id_regex"], "^SYNTHETIC")
+        self.assertEqual(metadata["expected_states"]["file"]["sha256"], fingerprint(expected)["sha256"])
+        self.assertEqual(metadata["expected_states"]["panel"]["rows"], 1)
+        self.assertEqual(metadata["datasets"][0]["selected_panel"]["rows"], 1)
+        self.assertIn("expected", metadata["reports"])
+
+    def test_force_never_overwrites_input_provenance(self):
+        self.verified_inputs()
+        original = companion_path(self.a).read_bytes()
+        self.out = self.root / "a"
+        self.run_cli("--force", ok=False)
+        self.assertEqual(companion_path(self.a).read_bytes(), original)
+        self.assertFalse(Path(f"{self.out}.matrix.tsv").exists())
+
+    def test_missing_input_companion_name_is_reserved_against_comparison_manifest(self):
+        renamed = self.root / "a.marker_status.tsv"
+        self.a.rename(renamed)
+        self.a = renamed
+        self.out = self.root / "a"
+        self.run_cli(ok=False)
+        self.assertFalse(companion_path(self.a).exists())
+        self.assertFalse(Path(f"{self.out}.matrix.tsv").exists())
+
+    def test_force_never_overwrites_input_via_report_hardlink(self):
+        import os
+        os.link(self.a, Path(f"{self.out}.pairwise.tsv"))
+        original = self.a.read_bytes()
+        self.run_cli("--force", ok=False)
+        self.assertEqual(self.a.read_bytes(), original)
+        self.assertFalse(Path(f"{self.out}.matrix.tsv").exists())
+
+    def test_existing_comparison_manifest_is_guarded_even_without_tsvs(self):
+        path = Path(f"{self.out}.provenance.json")
+        path.write_text("previous manifest\n")
+        self.run_cli(ok=False)
+        self.assertEqual(path.read_text(), "previous manifest\n")
+        self.assertFalse(Path(f"{self.out}.matrix.tsv").exists())
+        self.run_cli("--force")
+        self.assertEqual(self.provenance()["schema"], "bio-tools.marker-comparison/v1")
+
+    def test_real_resolver_outputs_have_automatically_accepted_companions(self):
+        self.resolve_inputs()
+        self.run_cli("--require-provenance")
+        self.assertEqual(self.report("pairwise")[0]["callable_same"], "1")
+
+    def test_quoted_marker_labels_pass_producer_consumer_binding(self):
+        self.resolve_inputs('AA=A;HG="G-SYNTHETIC";ISOGG="G2"')
+        self.run_cli("--require-provenance")
+        self.assertEqual(self.report("pairwise")[0]["callable_same"], "1")
+        self.assertEqual(self.report("matrix")[0]["a.HG"], '"G-SYNTHETIC"')
+
+    def resolve_inputs(self, info="AA=A"):
+        source = self.root / "markers.vcf"
+        source.write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+                          f"chrY\t1\tSYNTHETIC1\tA\tC\t.\t.\t{info}\n")
+        calls = self.root / "calls.vcf"
+        calls.write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSYNTHETIC\n"
+                         "chrY\t1\t.\tA\tC\t40\tPASS\t.\tGT:GQ:DP\t1:40:10\n")
+        self.a, self.b = self.root / "a.marker_status.tsv", self.root / "b.marker_status.tsv"
+        for prefix in (self.root / "a", self.root / "b"):
+            result = subprocess.run([sys.executable, str(HERE / "y_haplo_from_markers.py"),
+                "-i", str(calls), "--markers", str(source), "-o", str(prefix)],
+                capture_output=True, text=True, cwd=self.root)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_conflicting_duplicate_rejected_before_output(self):
         self.write(self.a, [row(), row(status="ancestral")])

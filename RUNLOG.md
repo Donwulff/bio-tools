@@ -1900,3 +1900,66 @@ The exported staged snapshot independently passed all 205 unittest cases, 40 tre
 unsuppressed ShellCheck. Python AST, local Markdown link/anchor, added-line privacy/path and
 protected scientific-file checks passed. Follow-up read-only review found no remaining actionable
 issue in the bounded supervision change after the two race fixes.
+
+## 2026-10-29 - Marker Panel Provenance And Bindings
+
+Added shared `marker_provenance.py` bookkeeping to the canonical resolver and marker comparator.
+This is reusable tooling and synthetic validation; no historical outputs, private analyses,
+expected-path panels, scoring rules or scientific outcomes were regenerated.
+
+- Resolver runs automatically emit `<prefix>.provenance.json`. It records raw marker-file and
+  available marker-index SHA-256/byte counts, the ordered definitions actually emitted after existing
+  parsing rules, the status-table byte binding, column/parser schema and filter/sample/reference
+  context. Sample VCF/gVCF and FASTA contents are explicitly **not** hashed. There is no new genome-
+  wide scan solely for these fingerprints and no claim of complete run/tool/resource provenance.
+- Definition schema `bio-tools.marker-definitions/v1` hashes JSON-line-framed first-eight-column
+  strings, including labels, coordinates, allele representation, order and duplicate multiplicity;
+  it excludes calls/depth/quality. Raw source hashes include compression/header bytes and records
+  the parser does not emit. Neither hash proves that a catalogue is current, correct or official.
+- The comparator verifies discovered resolver companions against the full source status table
+  before ID filtering or duplicate collapsing. Missing companions remain visibly `missing_legacy`
+  by default; `--require-provenance` rejects them. Present malformed, unsupported or stale companions
+  fail before reports open. Verification binds artifacts; it does not authenticate their author or
+  re-read/revalidate a possibly unavailable original catalogue.
+- Comparison companions include input/companion fingerprints, selected panel hashes in comparison-
+  key order, filter/duplicate/complement options, optional expected-state source and sorted semantic
+  hash, and byte hashes for every TSV report. Output hashes accumulate during writing. Different
+  assemblies, labels or REF/ALT representations can legitimately hash differently. Valid bindings
+  do not enforce equal panels/thresholds or validate crosswalks, expected states or accuracy.
+- JSON files publish last through temporary-file replacement, not multi-file atomic publication,
+  rollback, durability or workflow resumption. Common input mutations are checked with stat
+  snapshots. Output/input/companion aliases and hardlinks are guarded. The resolver's historical
+  rerun behavior is otherwise retained; use fresh prefixes and inspect interrupted outputs.
+- Companions can include private paths, sample selectors, dataset labels and fingerprints. Keep
+  modern outputs external; `*.provenance.json` is gitignored as a safety net, not anonymization.
+  The exact framing, legacy behavior and limitations are in the
+  [provenance contract](annotate/README.md#marker_provenancepy).
+
+Read-only review found two integration defects: literal quoted labels were hashed before an
+inconsistent TSV encoding, and a legacy input's absent companion name could be reused for a
+comparison-schema JSON. The resolver now uses tab-delimited CSV quoting with LF for all three
+TSVs, preserving literal strings through the existing readers; ordinary unquoted bytes remain
+unchanged. Inferred input-companion paths are reserved even when absent, with or without `--force`.
+End-to-end regressions cover both. Follow-up review found no remaining actionable issue in scope.
+
+Validation:
+
+```bash
+sh annotate/run_tests.sh
+/snap/shellcheck/current/usr/bin/shellcheck -x -P annotate annotate/run_tests.sh
+git diff --check
+```
+
+The focused suites contain **248 unittest cases and 40 tree checks**: 42 comparator, 20 provenance,
+30 reference, 27 resource/config, 26 backend, 14 supervisor, 38 batch/lifecycle and 51 resolver cases.
+Hash framing, call-independent definitions, source compression differences, duplicate/order policy,
+filtered/expected panels, actual producer-to-consumer bindings, quoted labels, stale/malformed
+companions, mutation detection, empty panels, aliases/hardlinks and failed JSON publication use
+synthetic files only. Existing public local-tree tests remain unchanged. Real Picard/GATK conversion,
+AD export, trusted crosswalks and exact reject provenance are not supplied by this patch.
+No sample/catalogue/reference data was downloaded and nothing was pushed.
+
+The exported staged snapshot independently passed all 248 unittest cases, 40 tree checks and
+unsuppressed ShellCheck. Python AST, local Markdown link/anchor, added-line privacy/path and
+protected scientific-file checks passed. Follow-up read-only review independently passed all
+113 targeted provenance/resolver/comparator cases and both quoted-label/reserved-name probes.

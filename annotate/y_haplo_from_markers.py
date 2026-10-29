@@ -12,6 +12,7 @@ import argparse
 import bisect
 from collections import Counter
 from contextlib import contextmanager
+import csv
 import gzip
 import re
 import shutil
@@ -23,6 +24,8 @@ from pathlib import Path
 from typing import Callable, Dict, Iterator, List, Optional, Tuple
 
 from marker_schema import OUTPUT_COLUMNS, derived_allele
+from marker_provenance import (DigestWriter, PanelHash, RESOLVER_SCHEMA, assert_unchanged,
+                               fingerprint, protect_outputs, snapshot, write_json)
 from reference_utils import ReferenceError, indexed_reference
 
 
@@ -337,9 +340,13 @@ def marker_rows_gff3(path: Path, chrom: str = "chrY") -> Iterator[MarkerRow]:
             )
 
 
-def marker_rows(path: Path, chrom: str = "chrY") -> Iterator[MarkerRow]:
+def marker_format(path: Path) -> str:
     name = path.name.lower()
-    if name.endswith(".gff3") or name.endswith(".gff3.gz") or name.endswith(".gff") or name.endswith(".gff.gz"):
+    return "gff3" if name.endswith((".gff3", ".gff3.gz", ".gff", ".gff.gz")) else "vcf"
+
+
+def marker_rows(path: Path, chrom: str = "chrY") -> Iterator[MarkerRow]:
+    if marker_format(path) == "gff3":
         yield from marker_rows_gff3(path, chrom=chrom)
         return
     yield from marker_rows_vcf(path, chrom=chrom)
@@ -488,6 +495,28 @@ def main() -> int:
     if not marker_path.exists():
         raise SystemExit(f"ERROR: markers not found: {marker_path}")
 
+    out_prefix = args.out_prefix
+    marker_status_tsv = Path(f"{out_prefix}.marker_status.tsv")
+    derived_tsv = Path(f"{out_prefix}.derived.tsv")
+    unplaceable_tsv = Path(f"{out_prefix}.unplaceable_derived.tsv")
+    summary_txt = Path(f"{out_prefix}.summary.txt")
+    provenance_json = Path(f"{out_prefix}.provenance.json")
+    source_paths = [marker_path, *[Path(str(marker_path) + suffix) for suffix in (".tbi", ".csi")
+                                  if Path(str(marker_path) + suffix).exists()]]
+    tracked_paths = source_paths + [in_path]
+    tracked_paths += [Path(str(in_path) + suffix) for suffix in (".tbi", ".csi")
+                      if Path(str(in_path) + suffix).exists()]
+    if args.reference:
+        reference_path = Path(args.reference)
+        tracked_paths += [reference_path, *[Path(str(reference_path) + suffix)
+                                           for suffix in (".fai", ".gzi")
+                                           if Path(str(reference_path) + suffix).exists()]]
+    protect_outputs([marker_status_tsv, derived_tsv, unplaceable_tsv, summary_txt, provenance_json],
+                    tracked_paths)
+    identities = [(path, snapshot(path)) for path in tracked_paths]
+    marker_sources = [fingerprint(path) for path in source_paths]
+    panel = PanelHash()
+
     temp_dir: Optional[tempfile.TemporaryDirectory[str]] = None
     sample_path_for_read = in_path
     if args.bgzip_index_input and not has_vcf_index(in_path):
@@ -518,12 +547,6 @@ def main() -> int:
         if p2.returncode != 0:
             raise SystemExit(f"ERROR: tabix indexing failed: {e2.strip()}")
 
-    out_prefix = args.out_prefix
-    marker_status_tsv = Path(f"{out_prefix}.marker_status.tsv")
-    derived_tsv = Path(f"{out_prefix}.derived.tsv")
-    unplaceable_tsv = Path(f"{out_prefix}.unplaceable_derived.tsv")
-    summary_txt = Path(f"{out_prefix}.summary.txt")
-
     m_iter = marker_rows(marker_path, chrom=args.chrom)
     variants_by_pos, block_starts, blocks = build_sample_lookup(
         sample_path_for_read, sample_name=(args.sample or None), chrom=args.chrom
@@ -548,11 +571,14 @@ def main() -> int:
 
     with (
         open_reference(Path(args.reference) if args.reference else None) as reference,
-        marker_status_tsv.open("w", encoding="utf-8") as m_out,
-        derived_tsv.open("w", encoding="utf-8") as d_out,
-        unplaceable_tsv.open("w", encoding="utf-8") as u_out,
+        DigestWriter(marker_status_tsv) as m_out,
+        derived_tsv.open("w", encoding="utf-8", newline="") as d_out,
+        unplaceable_tsv.open("w", encoding="utf-8", newline="") as u_out,
     ):
-        u_out.write("\t".join(OUTPUT_COLUMNS) + "\n")
+        m_writer = csv.writer(m_out, delimiter="\t", lineterminator="\n")
+        d_writer = csv.writer(d_out, delimiter="\t", lineterminator="\n")
+        u_writer = csv.writer(u_out, delimiter="\t", lineterminator="\n")
+        u_writer.writerow(OUTPUT_COLUMNS)
         for m in m_iter:
             counts["total_markers"] += 1
             picked = sample_for_pos(m.pos, variants_by_pos, block_starts, blocks,
@@ -570,19 +596,19 @@ def main() -> int:
 
             fields = [m.chrom, str(m.pos), m.vid, m.ref, m.alt, m.aa, m.hg, m.isogg,
                       gt, gq, dp, source, status, reason]
-            row_text = "\t".join(fields) + "\n"
-            m_out.write(row_text)
+            m_writer.writerow(fields)
+            panel.add(fields)
 
             if status not in {"nocall", "filtered"}:
                 counts["resolved_nonmiss"] += 1
             counts[status] = counts.get(status, 0) + 1
 
             if status == "derived":
-                d_out.write(row_text)
+                d_writer.writerow(fields)
 
                 if is_unplaceable_label(m.isogg):
                     counts["derived_unplaceable"] += 1
-                    u_out.write(row_text)
+                    u_writer.writerow(fields)
 
                 isogg = m.isogg.strip('"') if m.isogg and m.isogg != "." else "(missing)"
                 isogg_counts[isogg] = isogg_counts.get(isogg, 0) + 1
@@ -626,6 +652,23 @@ def main() -> int:
         for label, n in sorted(isogg_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:30]:
             out.write(f"  {n}\t{label}\n")
 
+    for path, identity in identities:
+        assert_unchanged(path, identity)
+    write_json(provenance_json, {
+        "schema": RESOLVER_SCHEMA,
+        "scope": "marker sources, emitted definitions and status-table binding; not complete run provenance",
+        "status_columns": list(OUTPUT_COLUMNS),
+        "marker_sources": marker_sources,
+        "marker_parser": {"format": marker_format(marker_path), "policy": "resolver/v1"},
+        "panel": panel.description(),
+        "status_table": m_out.description(),
+        "settings": {"chrom": args.chrom, "site_filter_mode": args.site_filter_mode,
+                     "min_gq": args.min_gq, "min_dp": args.min_dp},
+        "input": {"path": str(in_path), "content_hashed": False,
+                  "sample_selection": {"mode": "name", "name": args.sample} if args.sample else {"mode": "first"}},
+        "reference": {"path": args.reference, "content_hashed": False},
+    })
+
     if temp_dir is not None:
         temp_dir.cleanup()
     if reason_counts["reference_required"]:
@@ -636,10 +679,13 @@ def main() -> int:
             print(f"WARN: {reason_counts[reason]} marker rows have {reason}; reported as nocall.", file=sys.stderr)
     print(
         f"Done. marker_status={marker_status_tsv} derived={derived_tsv} "
-        f"unplaceable_derived={unplaceable_tsv} summary={summary_txt}"
+        f"unplaceable_derived={unplaceable_tsv} summary={summary_txt} provenance={provenance_json}"
     )
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"ERROR: {exc}") from None

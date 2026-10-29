@@ -31,6 +31,11 @@ retains its 2026-10-28 date; remote status was not rechecked as part of committi
   config/tools. PID-targeted INT/TERM/HUP requests stop their working groups, with bounded cleanup
   and nested-driver ownership. Synthetic tests exercise all three backends; no sample analysis
   was rerun. This does not add standalone publication/rollback or SIGKILL/power-loss protection.
+- Resolver/comparator panel provenance now uses shared versioned hashes: raw catalogue/index
+  bytes, emitted definitions, selected/expected panels and status/report bindings. New companions
+  are verified before filtering; legacy tables are explicitly unverified unless strict mode rejects
+  them. No historical outputs or private analyses were regenerated, and no crosswalk/accuracy claim
+  follows from these hashes.
 - Completed tooling: native gVCF block-base lookup, all-state quality thresholds, explicit filtered
   evidence and backward-compatible status-table consumption. Validation: 41 synthetic tests,
   40 tree checks and four public placement datasets reproduced without changed results.
@@ -40,10 +45,11 @@ retains its 2026-10-28 date; remote status was not rechecked as part of committi
   [the batch-safety follow-up](RUNLOG.md#2026-10-29---ordinary-vcf-batch-liftover-safety)
   [resource consolidation](RUNLOG.md#2026-10-29---shared-liftover-resource-discovery-and-config)
   [backend consolidation](RUNLOG.md#2026-10-29---shared-liftover-backend-and-jvm-options)
-  and [process supervision](RUNLOG.md#2026-10-29---standalone-liftover-driver-supervision).
+  [process supervision](RUNLOG.md#2026-10-29---standalone-liftover-driver-supervision)
+  and [panel provenance](RUNLOG.md#2026-10-29---marker-panel-provenance-and-bindings).
 - Comparator duplicate/allele safeguards, callable/expected-panel metrics and shared reference
-  validation are implemented below. Next: panel provenance
-  and AD/liftover-loss evidence. Full gVCF block liftover is separate
+  validation and panel bindings are implemented below. Next: AD/liftover-loss evidence and trusted
+  crosswalks. Full gVCF block liftover is separate
   and is **not** repaired by the native-query correction.
 - Research decisions remain in the open-work table below. Do not relaunch experiments, change
   registrations or use private sample data as an implicit continuation of a tooling fix.
@@ -258,8 +264,8 @@ rule after its outcome is known.
 | FC3, supplement parsing | FC3 repair needs a separate registration/rerun; independent spreadsheet-parser check remains unrecorded |
 | Modern three-way QC | Repeat with identical marker definitions, native gVCF evidence, explicit missingness and trusted expected-path definitions; keep every result external |
 | Liftover tooling | Reference checks, shared discovery/config/backend, standalone process supervision and ordinary-VCF batch preflight/staged publication implemented; tool/resource provenance and other drivers' publication safety remain open, as does gVCF block conversion |
-| Marker comparator | Duplicate/allele guards and callable/expected-panel reports implemented; verified crosswalks, AD and exact reject provenance remain open |
-| Marker resolution/quality | Native-reference block lookup and all-state thresholds implemented with synthetic tests; matched-panel sample QC, panel hashes and broader allele validation remain pending |
+| Marker comparator | Duplicate/allele guards, callable/expected-panel reports and selected/expected hashes implemented; verified crosswalks, AD and exact reject provenance remain open |
+| Marker resolution/quality | Native-reference block lookup, all-state thresholds, source/emitted-panel hashes and status bindings implemented with synthetic tests; matched-panel sample QC and broader allele validation remain pending |
 | Ranking output | Separate marker evidence from clade placement; retain current heuristic weights as descriptive, not learned probabilities |
 | Novel scan and external callers | `y_novel_scan.py` is still absent; PathPhynder/Yleaf cross-checks and optional installs have no recorded end-to-end validation |
 | Broader analyses | Exomiser/PharmCAT, phenotype review and multi-platform modern integration were discussed, not completed in this record |

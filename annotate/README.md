@@ -21,7 +21,9 @@ Resolves marker rows to `derived|ancestral|nocall|ambiguous|filtered|other|unkno
 and writes:
 - `<prefix>.marker_status.tsv` (all marker statuses)
 - `<prefix>.derived.tsv` (derived-only rows after filtering)
+- `<prefix>.unplaceable_derived.tsv` (derived rows with unplaceable labels, with a header)
 - `<prefix>.summary.txt`
+- `<prefix>.provenance.json` (marker sources, emitted definitions and status-table binding)
 Notes:
 - For marker GFF3 input, `yfull_node` is preferred for `HG` when available (fallback: `ycc_haplogroup`).
 - Marker/source ordering does not need to be pre-sorted.
@@ -40,12 +42,80 @@ Notes:
   permits `FILTER=.` on reference blocks, but not on ordinary variant records.
 - No sample analyses were rerun for this correction. Use a fresh output prefix for new results;
   see [LIFTOVER.md](LIFTOVER.md#comparing-native-hs1-lifted-hg38-and-direct-hg38).
+- New provenance companions are emitted automatically, including when called through a driver.
+  Keep each `.marker_status.tsv` with its matching `.provenance.json`; see the contract below.
+- TSV writing now uses consistent CSV-style field quoting (tab delimiter, LF), preserving literal
+  quotes in marker labels through the existing CSV readers. Ordinary unquoted rows keep their bytes;
+  the column order and marker/genotype classification rules are unchanged.
 
 Focused annotation regression checks (no sample inputs; indexed-reference checks need pysam):
 
 ```bash
 sh annotate/run_tests.sh
 ```
+
+### marker_provenance.py
+Shared, versioned fingerprint/JSON helpers for the resolver and comparator. This is artifact
+integrity/provenance bookkeeping, **not** authentication, an official catalogue release label,
+assembly validation or a new scientific result. No old results or expected panels are regenerated.
+
+The resolver writes schema `bio-tools.marker-resolution/v1` with:
+- Raw SHA-256/byte counts for the supplied marker file and available `.tbi`/`.csi` companions.
+  Compression bytes and headers count: two gzip representations of the same text can differ.
+- An ordered hash/count of the definitions actually emitted, after the existing parser's chromosome,
+  format and duplicate rules. GFF3 still emits point SNP records only and keeps the first `(POS,ID)`;
+  this patch neither expands indel support nor changes that policy. VCF duplicates remain rows.
+- A raw SHA-256/byte count binding the complete `.marker_status.tsv`, plus column schema, parser
+  policy, filter thresholds, chromosome, input/sample selector and declared reference path.
+  Input VCF/gVCF and reference **contents are not hashed**; paths are context, not identity proof.
+  The full status table is bound, not every derived/summary output or the whole workflow.
+
+Definition hash contract `bio-tools.marker-definitions/v1`:
+1. Start SHA-256 with one ASCII JSON line containing `[schema, columns]`.
+2. For each row, append one ASCII JSON line of the first eight string fields in order:
+   `chrom,pos,id,ref,alt,aa,hg,isogg`. JSON uses `ensure_ascii=True`, separators `(',', ':')` and LF.
+3. Preserve strings, row order, labels, allele representation and duplicate multiplicity. GT/GQ/DP,
+   source/status/reason are excluded. These are definition hashes, not biological-equivalence hashes.
+
+The comparator automatically verifies a discovered resolver companion's schema, status bytes and
+full ordered definitions **before ID filters or duplicate collapsing**. Stale, malformed, dangling
+or unsupported-version companions fail before reports open. The original marker source need not
+still exist; verification checks the recorded binding, not the original catalogue again. A source
+hash does not establish that the source was correct, current, official, complete or correctly indexed.
+Tables without discoverable companions are accepted as `missing_legacy` with a warning; use
+`--require-provenance` to fail instead. Do not invent historical provenance for an old table.
+
+The comparator writes schema `bio-tools.marker-comparison/v1`, recording input and companion byte
+hashes, verification states, ID-list/regex options, key/duplicate/complement policies, optional
+expected-panel source and semantic hash, selected definition hashes/counts, and the bytes of every
+TSV report. Selected definitions are ordered by the lexicographic **comparison key**, not source or
+matrix row order. Compare these hashes under the same `key_mode` and schema. Reordering source rows
+does not change the selected panel; filtering or collapsing changes the selected view as appropriate.
+Expected-state hash `bio-tools.expected-states/v1` uses the same JSON-line framing with columns
+`id,status` and sorted ID/state pairs. Alias IDs remain separate; none of these counts is molecules.
+
+Known hashes can reveal a panel mismatch; they do not resolve it. Native versus lifted coordinates,
+REF/ALT swaps, complements, label changes and different selected marker sets may legitimately hash
+differently. `--require-provenance` requires verified bindings, **not equal panels**, a trusted
+crosswalk, equal thresholds or biological accuracy. Inspect the recorded settings and definitions.
+
+Hashing streams marker-source bytes and input tables; output hashes are accumulated while writing.
+It does not add a full scan of huge sample gVCFs or FASTAs solely for hashing. The resolver's panel
+hash is constant-memory; the comparator still holds tables in memory and sorts its existing keys.
+Stat snapshots catch common concurrent changes, not malicious edits that preserve metadata. Input,
+filter and companion files cannot be clobbered through report paths, symlinks or hardlinks. Inferred
+input-companion names are reserved even when missing: a comparison cannot create an incompatible
+manifest beside a legacy input by reusing its prefix.
+
+Each JSON is published last with a same-directory temporary file/replace. This is **not** multi-file
+atomic publication, durability, rollback, resumption or proof that the latest attempted run succeeded.
+Use fresh prefixes. An interrupted rerun may leave older JSON and partial outputs; byte binding
+detects changed status tables/reports, but no general workflow recovery is added.
+
+These companions can contain modern sample paths/selectors, hashes and dataset labels. Keep them
+outside the repository along with the private analysis. `*.provenance.json` is gitignored as a safety
+net, not anonymization. Tests use only synthetic files: `python3 annotate/test_marker_provenance.py`,
+plus resolver/comparator integration tests in the focused runner.
 
 ### y_clade_consistency.py
 Scores candidate clades against derived marker tables (`*.derived.tsv`) and reports
@@ -349,6 +419,8 @@ Outputs:
   callable agreement percentage, distinct callable locus-pair counts and allele-check diagnostics.
 - `<prefix>.expected.tsv`: only with `--expected-states`, one row per expected ID and dataset,
   including missing panel markers, filtered calls and ancestral/derived conflicts.
+- `<prefix>.provenance.json`: source/table bindings, selected/expected panel hashes, filter policies
+  and report byte hashes; see [the provenance contract](#marker_provenancepy).
 
 Use `--key-mode locusid` only on a common assembly; `--key-mode id` needs verified marker identities
 across assemblies. Duplicate dataset names, malformed rows and duplicate comparison keys are
@@ -384,6 +456,8 @@ python3 "$REPO_ROOT/annotate/compare_marker_status_sets.py" \
 ```
 
 Existing reports are refused unless `--force` is explicit; input files can never be overwritten.
+That protection includes resolver companions and hardlink aliases. `--require-provenance` requires
+valid companions for all datasets; default legacy compatibility is explicitly labelled unverified.
 An old expected-state report requires the matching option or a fresh prefix to prevent stale
 partial reruns. Validation precedes report creation, but later I/O failure is not transactional.
 AD and definitive liftover-loss provenance are not available in the current input schema; see the

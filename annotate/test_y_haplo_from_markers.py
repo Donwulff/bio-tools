@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import csv
 import gzip
+import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
@@ -16,9 +18,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import y_haplo_from_markers as resolver
+from marker_provenance import PanelHash, fingerprint
 
 
 HERE = Path(__file__).resolve().parent
@@ -290,6 +294,114 @@ class ResolverTest(unittest.TestCase):
             unplaced = list(csv.reader(fh, delimiter="\t"))
         self.assertEqual(unplaced[0], list(resolver.OUTPUT_COLUMNS))
         self.assertEqual(unplaced[1:], rows)
+
+    def provenance(self, output):
+        return json.loads(Path(f"{output}.provenance.json").read_text())
+
+    def test_cli_provenance_binds_raw_source_effective_panel_and_status_bytes(self):
+        self.write_calls(record(2, "C", "A", end=None, gt="1"))
+        output, _ = self.run_cli("--min-gq", "20", "--min-dp", "3", "--site-filter-mode", "pass")
+        metadata = self.provenance(output)
+        panel = PanelHash()
+        for row in self.statuses(output):
+            panel.add(row)
+        self.assertEqual(metadata["panel"], panel.description())
+        self.assertEqual(metadata["status_table"], fingerprint(Path(f"{output}.marker_status.tsv")))
+        self.assertEqual(metadata["marker_sources"], [fingerprint(self.markers)])
+        self.assertEqual(metadata["settings"], {"chrom": "chrY", "min_gq": 20, "min_dp": 3, "site_filter_mode": "pass"})
+        self.assertEqual(metadata["input"]["sample_selection"], {"mode": "first"})
+        self.assertFalse(metadata["input"]["content_hashed"])
+
+    def test_changed_sample_call_changes_status_binding_not_panel_hash(self):
+        self.write_calls(record(2, "C", "A", end=None, gt="1"))
+        first, _ = self.run_cli(prefix="first")
+        self.write_calls(record(2, "C", "A", end=None, gt="0"))
+        second, _ = self.run_cli(prefix="second")
+        a, b = self.provenance(first), self.provenance(second)
+        self.assertEqual(a["panel"], b["panel"])
+        self.assertNotEqual(a["status_table"]["sha256"], b["status_table"]["sha256"])
+
+    def test_compressed_marker_bytes_and_emitted_definitions_have_distinct_hashes(self):
+        self.write_calls(record())
+        first, _ = self.run_cli(prefix="plain-markers")
+        data = self.markers.read_bytes()
+        self.markers = self.root / "markers.vcf.gz"
+        self.markers.write_bytes(gzip.compress(data))
+        second, _ = self.run_cli(prefix="gzip-markers")
+        a, b = self.provenance(first), self.provenance(second)
+        self.assertEqual(a["panel"], b["panel"])
+        self.assertNotEqual(a["marker_sources"][0]["sha256"], b["marker_sources"][0]["sha256"])
+
+    def test_gff3_provenance_hashes_only_emitted_points_after_first_duplicate_policy(self):
+        self.markers = self.root / "markers.gff3"
+        point = "chrY\tpoint\tsnp\t2\t2\t.\t+\t.\tID=SYNTHETIC;allele_anc=C;allele_der=A\n"
+        self.markers.write_text("##gff-version 3\n" + point + point.replace("allele_der=A", "allele_der=G")
+                                + point.replace("\t2\t2\t", "\t2\t3\t") + point.replace("chrY", "chr1"))
+        self.write_calls(record(2, "C", "A", end=None, gt="1"))
+        output, _ = self.run_cli()
+        metadata = self.provenance(output)
+        self.assertEqual(metadata["panel"]["rows"], 1)
+        self.assertEqual(self.statuses(output)[0][4], "A")
+        self.assertEqual(metadata["marker_parser"]["format"], "gff3")
+        self.assertEqual(metadata["marker_sources"][0]["sha256"], hashlib.sha256(self.markers.read_bytes()).hexdigest())
+
+    def test_quoted_labels_survive_tsv_serialization_and_definition_hashing(self):
+        self.markers.write_text(self.markers.read_text().replace("HG=G-SYNTHETIC;ISOGG=G2", 'HG="G-SYNTHETIC";ISOGG="G2"'))
+        self.write_calls(record(2, "C", "A", end=None, gt="1"))
+        output, _ = self.run_cli()
+        rows = self.statuses(output)
+        self.assertEqual(rows[0][6:8], ['"G-SYNTHETIC"', '"G2"'])
+        panel = PanelHash()
+        for fields in rows:
+            panel.add(fields)
+        self.assertEqual(self.provenance(output)["panel"], panel.description())
+        with Path(f"{output}.derived.tsv").open(newline="") as handle:
+            self.assertEqual(list(csv.reader(handle, delimiter="\t")), rows[:1])
+
+    def test_empty_emitted_panel_has_provenance_and_zero_rows(self):
+        self.markers.write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
+        self.write_calls(record())
+        output, _ = self.run_cli()
+        self.assertEqual(self.provenance(output)["panel"]["rows"], 0)
+        self.assertEqual(self.statuses(output), [])
+
+    def test_failed_resolution_does_not_publish_new_provenance(self):
+        self.write_calls(record(), record(3, "G", end=6))
+        output, _ = self.run_cli(ok=False)
+        self.assertFalse(Path(f"{output}.provenance.json").exists())
+
+    def test_provenance_output_cannot_overwrite_an_input_hardlink(self):
+        self.write_calls(record())
+        output = self.root / "result"
+        os.link(self.vcf, Path(f"{output}.provenance.json"))
+        before = self.vcf.read_bytes()
+        _, run = self.run_cli(ok=False)
+        self.assertIn("overwrite", run.stderr)
+        self.assertEqual(self.vcf.read_bytes(), before)
+        self.assertFalse(Path(f"{output}.marker_status.tsv").exists())
+
+    def test_source_mutation_during_emission_prevents_provenance_publication(self):
+        self.write_calls(record())
+        output = self.root / "mutated"
+        original = resolver.marker_rows
+        def changing_rows(*args, **kwargs):
+            yield from original(*args, **kwargs)
+            with self.markers.open("a") as source:
+                source.write("# changed during extraction\n")
+        with patch.object(sys, "argv", ["resolver", "-i", str(self.vcf), "--markers", str(self.markers), "-o", str(output)]), \
+             patch.object(resolver, "marker_rows", side_effect=changing_rows):
+            with self.assertRaisesRegex(ValueError, "changed"):
+                resolver.main()
+        self.assertFalse(Path(f"{output}.provenance.json").exists())
+
+    @unittest.skipUnless(HAS_PYSAM, "indexed reference integration requires pysam")
+    def test_reference_and_named_sample_context_are_declared_not_content_hashed(self):
+        self.write_calls(record())
+        reference = self.make_reference()
+        output, _ = self.run_cli("--reference", str(reference), "--sample", "SYNTHETIC")
+        metadata = self.provenance(output)
+        self.assertEqual(metadata["reference"], {"path": str(reference), "content_hashed": False})
+        self.assertEqual(metadata["input"]["sample_selection"], {"mode": "name", "name": "SYNTHETIC"})
 
     def test_cli_no_reference_reports_why_interior_blocks_are_unresolved(self):
         self.write_calls(record())
