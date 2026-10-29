@@ -1841,3 +1841,62 @@ batch cancellation tests or the shim's `execve`.
 The exported staged snapshot independently passed all 187 unittest cases, 40 tree checks and
 unsuppressed ShellCheck. Added-line privacy/path and local-documentation link checks also passed;
 no protected scientific files changed.
+
+## 2026-10-29 - Standalone Liftover Driver Supervision
+
+Closed the retained standalone cancellation gap from the backend checkpoint. This is process
+lifecycle tooling only; no sample data, reference/catalogue downloads or scientific reruns were used.
+
+- `prepare_y_refs.sh` and `run_y_dual_liftover_experiment.sh` replace their public entry process with
+  `process_supervisor.py` before loading config or launching tools. The worker shell, dictionary/
+  liftover backend and other foreground/pipeline tools share a separate process group.
+- PID-targeted SIGINT, SIGTERM and SIGHUP are forwarded to that group. The supervisor returns
+  `128 + signal`, allows the worker up to five seconds to exit, then kills any group stragglers.
+  Repeated stop requests cannot abort cleanup. Normal/failed worker exits also stop leftover
+  background tools. A signal recorded during child startup cannot bypass subsequent cleanup.
+- Nested drivers join the owning group; they do not start a new session that escapes outer cleanup.
+  Internal environment markers are not configuration or a security boundary. Arguments, working
+  directory, stdin/stdout/stderr and ordinary worker exit codes are preserved.
+- Batch cancellation reuses the same startup/wait/cleanup runner instead of a second implementation, and
+  handles SIGHUP as well as its previous INT/TERM handling. Batch staging/publication rules are
+  unchanged. Sourcing the shell library alone does not opt an arbitrary caller into supervision.
+- No standalone rollback, atomic publication or resumption was added. Partial references/sidecars/
+  reports may remain for inspection. SIGKILL, power loss, deliberately detached tools and processes
+  started before the supervisor are outside the contract. Dead orphaned grandchildren can await
+  the system's reaper; the tests distinguish those from running processes. See
+  [supervision details](annotate/LIFTOVER.md#process-supervision).
+
+Validation:
+
+```bash
+sh annotate/run_tests.sh
+/snap/shellcheck/current/usr/bin/shellcheck -x -P annotate \
+  annotate/lib_liftover.sh annotate/prepare_y_refs.sh \
+  annotate/run_y_dual_liftover_experiment.sh annotate/run_tests.sh
+git diff --check
+```
+
+The focused suites contain **205 unittest cases and 40 tree checks**: 29 comparator, 30 reference,
+27 resource/config, 26 backend, 14 supervisor, 38 batch/lifecycle and 41 resolver cases. New synthetic
+tests target only the public driver PID during dictionary/liftover execution in every backend mode,
+and during non-Java reference indexing. Supervisor tests cover original signal receipt, terminal
+group Ctrl-C, startup races, pipelines, nested drivers, repeated cancellation, signal-ignoring tools,
+ordinary status/stream/path preservation and cleanup after success/failure. An unrelated process
+survives targeted cleanup. The fixture's repeated marker-index preparation was corrected to replace
+its own generated test index; no production indexing policy was changed.
+
+Read-only review found a lost first stop signal during normal cleanup and reproduced a pre-existing
+batch startup race (child created before the cleanup-protected assignment). Both now use the shared
+non-raising signal recorder throughout startup/wait/cleanup. Deterministic regressions verify the
+cleanup-arrival signal status and real batch-child termination at that startup boundary for INT,
+TERM and HUP. Stop signals are recorded, not ignored, during cleanup.
+
+These checks use stand-in Picard/GATK commands and tiny synthetic references/calls. Real indexing,
+marker extraction and existing public local-tree tests still run, but real Picard/GATK conversion
+and biological correctness are not inferred. Private inputs, public result tables, marker
+definitions, preregistrations and research snapshots are unchanged. Nothing was pushed.
+
+The exported staged snapshot independently passed all 205 unittest cases, 40 tree checks and
+unsuppressed ShellCheck. Python AST, local Markdown link/anchor, added-line privacy/path and
+protected scientific-file checks passed. Follow-up read-only review found no remaining actionable
+issue in the bounded supervision change after the two race fixes.

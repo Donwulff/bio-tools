@@ -168,6 +168,7 @@ or `$Y_RESOURCES_DIR/chains/`, using UCSC mirrors with MARBL chain-name fallback
 Shared shell helpers used by liftover drivers (`prepare_y_refs.sh`,
 `run_y_dual_liftover_experiment.sh`, `liftover_to_hg38_batch.sh`):
 - shared backend selection and dictionary/liftover invocation
+- standalone driver entry into shared process supervision
 - FASTA sidecar preparation (`.fai`, `.dict`)
 - compressed-FASTA dictionary alias handling (`ref.dict` and `ref.fa.dict`)
 
@@ -198,6 +199,19 @@ consistently without shell eval/globbing, including dictionary creation. An expl
 no options. GATK mode refuses space-containing JVM values; direct jar mode preserves them. Picard CLI
 uses child-scoped `JAVA_TOOL_OPTIONS`; wrapper command-line flags can override those values.
 See [backend selection and limits](LIFTOVER.md#backend-selection), including tool-version provenance.
+
+### process_supervisor.py
+`prepare_y_refs.sh` and `run_y_dual_liftover_experiment.sh` use this shared supervisor before
+config/tool execution. Terminating their public PID with SIGINT, SIGTERM or SIGHUP stops their
+working process group, with bounded escalation to SIGKILL for stragglers. Nested drivers stay in
+the owning group; normal/failed exits also clean up leftover background tools. The batch reuses the
+same startup/wait/cleanup runner, so cancellation after child creation cannot bypass its cleanup.
+Arguments, streams, cwd and ordinary exit status are preserved.
+
+No standalone rollback, resumption or atomic publication is added. SIGKILL/power loss and tools
+that deliberately detach into another group are not covered. See
+[supervision and limits](LIFTOVER.md#process-supervision). Regressions:
+`python3 annotate/test_process_supervisor.py` and `python3 annotate/test_liftover_batch.py`.
 
 ### check_reference.py / reference_utils.py
 Read-only checks for FASTA format, FAI structure, BGZF/GZI compatibility, dictionary names/lengths/

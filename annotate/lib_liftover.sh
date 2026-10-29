@@ -4,6 +4,19 @@
 # Source from other scripts:
 #   . "$(dirname "$0")/lib_liftover.sh"
 
+supervise_liftover_driver() {
+  # Internal re-entry markers, not a security boundary. Nested drivers join the
+  # existing supervised group rather than escaping cancellation in a new one.
+  liftover_driver="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")"
+  if [ "${_BIO_TOOLS_SUPERVISED_DRIVER:-}" = "$liftover_driver" ]; then
+    unset _BIO_TOOLS_SUPERVISED_DRIVER
+    _BIO_TOOLS_SUPERVISED_GROUP="${_BIO_TOOLS_SUPERVISED_GROUP:-$$}"
+    export _BIO_TOOLS_SUPERVISED_GROUP
+    return 0
+  fi
+  exec python3 "${SCRIPT_DIR}/process_supervisor.py" "$liftover_driver" "$@"
+}
+
 load_liftover_config() {
   # Load before defaults/argument parsing: explicit CLI options must win. This
   # is trusted executable shell code, not a data-only configuration format.

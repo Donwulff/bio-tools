@@ -27,6 +27,10 @@ retains its 2026-10-28 date; remote status was not rechecked as part of committi
   Batch/dual-Y dictionaries use the selected liftover backend; staging uses the same policy on
   demand. Synthetic backend/lifecycle tests cover all three execution modes and batch cancellation.
   Real Picard/GATK conversion was not run; scientific results and gVCF limitations are unchanged.
+- Standalone reference preparation and dual-Y execution now share process supervision before
+  config/tools. PID-targeted INT/TERM/HUP requests stop their working groups, with bounded cleanup
+  and nested-driver ownership. Synthetic tests exercise all three backends; no sample analysis
+  was rerun. This does not add standalone publication/rollback or SIGKILL/power-loss protection.
 - Completed tooling: native gVCF block-base lookup, all-state quality thresholds, explicit filtered
   evidence and backward-compatible status-table consumption. Validation: 41 synthetic tests,
   40 tree checks and four public placement datasets reproduced without changed results.
@@ -35,9 +39,10 @@ retains its 2026-10-28 date; remote status was not rechecked as part of committi
   [the comparator/reference checkpoint](RUNLOG.md#2026-10-29---comparator-safeguards-and-shared-reference-validation)
   [the batch-safety follow-up](RUNLOG.md#2026-10-29---ordinary-vcf-batch-liftover-safety)
   [resource consolidation](RUNLOG.md#2026-10-29---shared-liftover-resource-discovery-and-config)
-  and [backend consolidation](RUNLOG.md#2026-10-29---shared-liftover-backend-and-jvm-options).
+  [backend consolidation](RUNLOG.md#2026-10-29---shared-liftover-backend-and-jvm-options)
+  and [process supervision](RUNLOG.md#2026-10-29---standalone-liftover-driver-supervision).
 - Comparator duplicate/allele safeguards, callable/expected-panel metrics and shared reference
-  validation are implemented below. Next: standalone-driver supervision, panel provenance
+  validation are implemented below. Next: panel provenance
   and AD/liftover-loss evidence. Full gVCF block liftover is separate
   and is **not** repaired by the native-query correction.
 - Research decisions remain in the open-work table below. Do not relaunch experiments, change
@@ -252,7 +257,7 @@ rule after its outcome is known.
 | Z6135/Z6209 (protocol D) | Post-hoc observation; prospective validation or explicit disposition remains required |
 | FC3, supplement parsing | FC3 repair needs a separate registration/rerun; independent spreadsheet-parser check remains unrecorded |
 | Modern three-way QC | Repeat with identical marker definitions, native gVCF evidence, explicit missingness and trusted expected-path definitions; keep every result external |
-| Liftover tooling | Reference checks, shared discovery/config/backend and ordinary-VCF batch preflight/staged publication implemented; tool/resource provenance and other drivers' publication safety remain open, as does gVCF block conversion |
+| Liftover tooling | Reference checks, shared discovery/config/backend, standalone process supervision and ordinary-VCF batch preflight/staged publication implemented; tool/resource provenance and other drivers' publication safety remain open, as does gVCF block conversion |
 | Marker comparator | Duplicate/allele guards and callable/expected-panel reports implemented; verified crosswalks, AD and exact reject provenance remain open |
 | Marker resolution/quality | Native-reference block lookup and all-state thresholds implemented with synthetic tests; matched-panel sample QC, panel hashes and broader allele validation remain pending |
 | Ranking output | Separate marker evidence from clade placement; retain current heuristic weights as descriptive, not learned probabilities |

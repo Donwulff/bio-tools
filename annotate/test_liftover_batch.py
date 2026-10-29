@@ -13,9 +13,11 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import zlib
 
 import liftover_to_hg38_batch as batch
+import process_supervisor as supervisor
 
 try:
     import pysam
@@ -52,6 +54,13 @@ if os.environ.get("TEST_BACKEND_ARGS"):
     with open(os.environ["TEST_BACKEND_ARGS"], "a") as log:
         log.write(json.dumps({"program": Path(sys.argv[0]).name, "argv": sys.argv[1:],
                               "JAVA_TOOL_OPTIONS": os.environ.get("JAVA_TOOL_OPTIONS")}) + "\n")
+mode = os.environ.get("TEST_MODE", "success")
+if mode == "sleep" and tool == os.environ.get("TEST_SLEEP_TOOL", "LiftoverVcf"):
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    ready = Path(os.environ["TEST_READY"])
+    ready.with_suffix(".tmp").write_text(f"{os.getpid()} {child.pid}")
+    ready.with_suffix(".tmp").replace(ready)
+    time.sleep(60)
 if tool == "CreateSequenceDictionary":
     if os.environ.get("TEST_MODE") == "fail_dict":
         sys.exit(23)
@@ -62,11 +71,6 @@ out = Path(opts["OUTPUT"])
 reject = Path(opts["REJECT"])
 with open(os.environ["TEST_CALLS"], "a") as calls:
     calls.write(source.name + "\n")
-mode = os.environ.get("TEST_MODE", "success")
-if mode == "sleep":
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    Path(os.environ["TEST_READY"]).write_text(f"{os.getpid()} {child.pid}")
-    time.sleep(60)
 with source.open("rb") as handle:
     zipped = handle.read(2) == b"\x1f\x8b"
 opener = gzip.open if zipped else open
@@ -414,28 +418,12 @@ class BatchLifecycleTests(unittest.TestCase):
 
     def test_dual_driver_uses_shared_backends_end_to_end(self):
         self.install_fake_wrappers()
-        markers = self.root / "markers.vcf.gz"
-        marker_header = ('##fileformat=VCFv4.2\n##contig=<ID=chrY,length=16>\n'
-            '##INFO=<ID=AA,Number=1,Type=String,Description="Ancestral">\n'
-            '##INFO=<ID=HG,Number=1,Type=String,Description="Label">\n'
-            '##INFO=<ID=ISOGG,Number=1,Type=String,Description="Label">\n'
-            '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n')
-        with pysam.BGZFile(str(markers), "w") as handle:
-            handle.write((marker_header + 'chrY\t2\tSYNTHETIC\tC\tG\t.\tPASS\tAA=C;HG=I-SYNTHETIC;ISOGG=I1\n').encode())
-        pysam.tabix_index(str(markers), preset="vcf")
-        gff = self.root / "markers.gff3"
-        gff.write_text('##gff-version 3\nchrY\tpoint\tsnp\t2\t2\t.\t+\t.\t'
-                       'ID=SYNTHETIC;allele_anc=C;allele_der=G;isogg_haplogroup=I1;yfull_node=I-SYNTHETIC\n')
         for mode in ("picard-jar", "gatk", "picard-cli"):
             with self.subTest(mode=mode):
                 out = self.root / f"dual-{mode}"
                 trace = self.root / f"dual-{mode}.jsonl"
                 env = dict(self.env, TEST_MODE="success", TEST_BACKEND_ARGS=str(trace))
-                result = subprocess.run(["sh", str(batch.SCRIPT_DIR / "run_y_dual_liftover_experiment.sh"),
-                    "--sample-vcf-hs1", str(self.sample), "--ref-hs1", str(self.ref), "--ref-hg38", str(self.ref),
-                    "--chain-hg38-to-hs1", str(self.chain), "--chain-hs1-to-hg38", str(self.chain),
-                    "--markers-hg38", str(markers), "--markers-gff3-hg38", str(gff),
-                    "--picard-jar", str(self.jar), "--backend", mode, "--out-dir", str(out)],
+                result = subprocess.run(self.dual_command(mode, out),
                     cwd=self.root, env=env, capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertTrue((out / "summary.tsv").is_file())
@@ -447,6 +435,105 @@ class BatchLifecycleTests(unittest.TestCase):
                 self.assertEqual(len(calls), 2)
                 expected = {"picard-jar": "java", "gatk": "gatk", "picard-cli": "picard"}[mode]
                 self.assertEqual({call["program"] for call in calls}, {expected})
+
+    def dual_command(self, mode, out):
+        markers = self.root / "markers.vcf.gz"
+        marker_header = ('##fileformat=VCFv4.2\n##contig=<ID=chrY,length=16>\n'
+            '##INFO=<ID=AA,Number=1,Type=String,Description="Ancestral">\n'
+            '##INFO=<ID=HG,Number=1,Type=String,Description="Label">\n'
+            '##INFO=<ID=ISOGG,Number=1,Type=String,Description="Label">\n'
+            '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n')
+        with pysam.BGZFile(str(markers), "w") as handle:
+            handle.write((marker_header + 'chrY\t2\tSYNTHETIC\tC\tG\t.\tPASS\tAA=C;HG=I-SYNTHETIC;ISOGG=I1\n').encode())
+        pysam.tabix_index(str(markers), preset="vcf", force=True)
+        gff = self.root / "markers.gff3"
+        gff.write_text('##gff-version 3\nchrY\tpoint\tsnp\t2\t2\t.\t+\t.\t'
+                       'ID=SYNTHETIC;allele_anc=C;allele_der=G;isogg_haplogroup=I1;yfull_node=I-SYNTHETIC\n')
+        return ["sh", str(batch.SCRIPT_DIR / "run_y_dual_liftover_experiment.sh"),
+                "--sample-vcf-hs1", str(self.sample), "--ref-hs1", str(self.ref), "--ref-hg38", str(self.ref),
+                "--chain-hg38-to-hs1", str(self.chain), "--chain-hs1-to-hg38", str(self.chain),
+                "--markers-hg38", str(markers), "--markers-gff3-hg38", str(gff),
+                "--picard-jar", str(self.jar), "--backend", mode, "--out-dir", str(out)]
+
+    def assert_standalone_cancelled(self, command, env, signum):
+        self.ready.unlink(missing_ok=True)
+        proc = subprocess.Popen(command, env=env, cwd=self.root, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        pids = []
+        try:
+            deadline = time.monotonic() + 15
+            while not self.ready.exists() and time.monotonic() < deadline and proc.poll() is None:
+                time.sleep(0.02)
+            self.assertTrue(self.ready.exists(), "standalone tool never started")
+            pids = [int(s) for s in self.ready.read_text().split()]
+            # Target only the public driver's PID, not its group or a tool PID.
+            proc.send_signal(signum)
+            stdout, stderr = proc.communicate(timeout=10)
+            self.assertEqual(proc.returncode, 128 + signum, stdout + stderr)
+            for pid in pids:
+                stat = Path(f"/proc/{pid}/stat")
+                self.assertTrue(not stat.exists() or stat.read_text().split()[2] == "Z")
+        finally:
+            for pid in pids:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            if proc.poll() is None:
+                proc.kill()
+            proc.communicate(timeout=5)
+
+    def test_standalone_dictionary_cancellation_on_all_backends(self):
+        self.install_fake_wrappers()
+        self.ref.with_suffix(".dict").unlink()
+        before = self.ref.read_bytes()
+        for mode in ("picard-jar", "gatk", "picard-cli"):
+            for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                with self.subTest(mode=mode, signal=signum):
+                    out = self.root / f"prepared-{mode}-{signum}"
+                    command = ["sh", str(batch.SCRIPT_DIR / "prepare_y_refs.sh"),
+                        "--ref-hs1-src", str(self.ref), "--ref-hg38-src", str(self.ref),
+                        "--out-dir", str(out), "--copy", "--picard-jar", str(self.jar),
+                        "--backend", mode]
+                    env = dict(self.env, TEST_MODE="sleep", TEST_SLEEP_TOOL="CreateSequenceDictionary")
+                    self.assert_standalone_cancelled(command, env, signum)
+                    self.assertEqual(self.ref.read_bytes(), before)
+                    # No rollback is promised; the first staged reference remains.
+                    self.assertTrue((out / "chm13v2.0_maskedY_rCRS.fa").exists())
+                    self.assertFalse((out / "hg38.fa").exists())
+
+    def test_standalone_liftover_cancellation_on_all_backends(self):
+        self.install_fake_wrappers()
+        before = self.sample.read_bytes()
+        for mode in ("picard-jar", "gatk", "picard-cli"):
+            for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                with self.subTest(mode=mode, signal=signum):
+                    out = self.root / f"dual-cancel-{mode}-{signum}"
+                    env = dict(self.env, TEST_MODE="sleep")
+                    self.assert_standalone_cancelled(self.dual_command(mode, out), env, signum)
+                    self.assertFalse((out / "summary.tsv").exists())
+                    self.assertEqual(self.sample.read_bytes(), before)
+
+    def test_standalone_nonbackend_indexing_cancellation(self):
+        self.install_fake_wrappers()
+        fake = self.bin / "samtools"
+        fake.write_text(f"#!{sys.executable}\n" + '''
+import os, subprocess, sys, time
+from pathlib import Path
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+ready = Path(os.environ["TEST_READY"])
+ready.with_suffix(".tmp").write_text(f"{os.getpid()} {child.pid}")
+ready.with_suffix(".tmp").replace(ready)
+time.sleep(60)
+''')
+        fake.chmod(0o755)
+        Path(str(self.ref) + ".fai").unlink()
+        out = self.root / "prepared-index-cancel"
+        command = ["sh", str(batch.SCRIPT_DIR / "prepare_y_refs.sh"),
+            "--ref-hs1-src", str(self.ref), "--ref-hg38-src", str(self.ref),
+            "--out-dir", str(out), "--backend", "gatk"]
+        self.assert_standalone_cancelled(command, self.env, signal.SIGTERM)
+        self.assertFalse((out / "hg38.fa").exists())
 
     def test_gatk_unrepresentable_jvm_value_fails_before_writes(self):
         self.install_fake_wrappers()
@@ -515,7 +602,7 @@ class BatchLifecycleTests(unittest.TestCase):
     def test_signals_stop_each_backend_tool_group_and_retain_stage(self):
         self.install_fake_wrappers()
         for mode, signum in ((m, s) for m in ("picard-jar", "gatk", "picard-cli")
-                             for s in (signal.SIGTERM, signal.SIGINT)):
+                             for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)):
             with self.subTest(backend=mode, signal=signum):
                 self.ready.unlink(missing_ok=True)
                 proc = subprocess.Popen(self.command(extra=["--backend", mode]), env=dict(self.env, TEST_MODE="sleep"),
@@ -543,6 +630,38 @@ class BatchLifecycleTests(unittest.TestCase):
                     if proc.poll() is None:
                         proc.kill()
                     proc.communicate()
+
+    def test_batch_startup_cancellation_cannot_orphan_a_created_tool(self):
+        real_popen = subprocess.Popen
+        for signum in supervisor.STOP_SIGNALS:
+            with self.subTest(signal=signum):
+                children = []
+                def spawn(*args, **kwargs):
+                    child = real_popen(*args, **kwargs)
+                    children.append(child)
+                    # Precisely after OS child creation, before Popen returns
+                    # to the runner. Raising here used to bypass its cleanup.
+                    signal.getsignal(signum)(signum, None)
+                    return child
+                def interrupted(sig, _frame):
+                    raise batch.Interrupted(sig)
+                previous = signal.signal(signum, interrupted)
+                try:
+                    with patch.object(supervisor.subprocess, "Popen", side_effect=spawn):
+                        with self.assertRaises(batch.Interrupted) as caught:
+                            batch.run_command([sys.executable, "-c", "import time; time.sleep(60)"],
+                                              self.root / f"startup-{signum}.log")
+                    self.assertEqual(caught.exception.signum, signum)
+                    self.assertEqual(len(children), 1)
+                    self.assertIsNotNone(children[0].poll(), "tool survived startup cancellation")
+                finally:
+                    signal.signal(signum, previous)
+                    for child in children:
+                        try:
+                            os.killpg(child.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                        child.wait(timeout=5)
 
 
 if __name__ == "__main__":

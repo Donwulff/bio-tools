@@ -11,13 +11,13 @@ from pathlib import Path
 import shlex
 import shutil
 import signal
-import subprocess
 import sys
 import tempfile
 import zlib
 
 from liftover_resources import ResourceError, config_environment, find_reference
 from liftover_backend import DEFAULT_JAVA_OPTS, MODES, select_backend
+from process_supervisor import ProcessInterrupted as Interrupted, run_process_group
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -27,12 +27,6 @@ VCF_SUFFIXES = (".g.vcf.gz", ".gvcf.gz", ".vcf.gz", ".g.vcf", ".gvcf", ".vcf")
 
 class BatchError(Exception):
     pass
-
-
-class Interrupted(Exception):
-    def __init__(self, signum):
-        self.signum = signum
-        super().__init__(f"signal {signum}")
 
 
 def require_file(path):
@@ -131,30 +125,9 @@ def run_command(argv, log, env_updates=None):
             stream.write((f"{key}={shlex.quote(value)}\n").encode())
         stream.write(("$ " + shlex.join([str(a) for a in argv]) + "\n").encode())
         stream.flush()
-        proc = subprocess.Popen(argv, stdout=stream, stderr=subprocess.STDOUT,
-                                start_new_session=True, env={**os.environ, **(env_updates or {})})
-        try:
-            code = proc.wait()
-        except BaseException:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-                proc.wait(timeout=5)
-            except ProcessLookupError:
-                pass
-            except subprocess.TimeoutExpired:
-                pass
-            # The leader may exit before a descendant; clean up that group too.
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.wait()
-            raise
+        code = run_process_group(argv, stdout=stream, stderr=stream,
+                                 env={**os.environ, **(env_updates or {})})
     if code:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
         raise BatchError(f"command exited {code}; see {log}")
 
 
@@ -353,6 +326,7 @@ def main():
     def interrupt(signum, _frame):
         raise Interrupted(signum)
     signal.signal(signal.SIGTERM, interrupt)
+    signal.signal(signal.SIGHUP, interrupt)
     try:
         execute(args)
     except Interrupted as exc:

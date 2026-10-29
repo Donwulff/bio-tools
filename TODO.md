@@ -16,8 +16,10 @@ registered thresholds or rerun sample analyses.
    with synthetic tests. Remaining: complete tool/resource provenance and a repository-wide resource
    registry for unrelated workflows. Batch preflight, content-based confidence-record rejection,
    staged validation and atomic directory publication are implemented with synthetic lifecycle tests.
-   These publication guarantees do not yet cover other experiment drivers; standalone shell drivers
-   also need supervision/forwarding for PID-targeted cancellation so descendants do not remain alive.
+   These publication guarantees do not yet cover other experiment drivers. Standalone reference/
+   dual-Y drivers now share process supervision, with PID-targeted INT/TERM/HUP forwarding and
+   bounded group cleanup (synthetic-tested); deliberately detached tools and SIGKILL/power loss
+   remain outside that contract.
 7. gVCF: ordinary batch conversion now refuses confidence records based on content. Picard block
    preservation remains unvalidated; require a block-aware implementation and meaningful fixtures before
    advertising that capability. See [annotate/LIFTOVER.md](annotate/LIFTOVER.md).

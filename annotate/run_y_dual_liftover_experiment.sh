@@ -3,6 +3,7 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "${SCRIPT_DIR}/lib_liftover.sh"
+supervise_liftover_driver "$@"
 load_liftover_config
 
 usage() {

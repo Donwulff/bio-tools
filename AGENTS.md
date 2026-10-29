@@ -31,7 +31,7 @@ See also `TODO.md` for pending improvements to build scripts.
 
 ## Testing Guidelines
 - There is no repository-wide test runner. `sh annotate/run_tests.sh` runs the focused annotation
-  suites (synthetic comparator/reference/resource/backend/batch/resolver tests and the local-tree checks).
+  suites (synthetic comparator/reference/resource/backend/supervisor/batch/resolver tests and the local-tree checks).
 - Validate changes by running the affected script on representative data and checking outputs with domain tools (e.g., `samtools`, `bcftools`).
 - Use `results/` PDFs as qualitative comparisons where relevant.
 - Synthetic marker regressions: `python3 annotate/test_y_haplo_from_markers.py`; local-tree checks:
@@ -99,6 +99,10 @@ In addition to this file:
   independent shell invocations or unquoted JVM-option expansion. GATK mode rejects whitespace
   inside JVM values; use jar mode for those. Picard CLI uses child-scoped `JAVA_TOOL_OPTIONS`, which
   wrappers may override. See `annotate/LIFTOVER.md` before claiming exact heap/version provenance.
+- Standalone reference/dual-Y drivers enter `annotate/process_supervisor.py` before config/tools;
+  batch tools share its startup/wait/cleanup runner. Preserve PID-targeted INT/TERM/HUP cancellation and
+  nested-driver group ownership. This is not standalone rollback/atomic publication, protection
+  from SIGKILL/power loss, or containment of deliberately detached tools.
 - Sidecar checks share `annotate/reference_utils.py` across marker queries and shell liftover
   helpers. Invalid existing sidecars fail without replacement; `.gz` does not prove BGZF.
   Defaults check metadata and small probes, not whole-sequence identity. Use

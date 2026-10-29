@@ -181,10 +181,43 @@ Tools now use `--INPUT`/`--OUTPUT` and other long option/value pairs rather than
 syntax; see the primary [LiftoverVcf](https://gatk.broadinstitute.org/hc/en-us/articles/4414602424603-LiftoverVcf-Picard)
 and [CreateSequenceDictionary](https://gatk.broadinstitute.org/hc/en-us/articles/360036712531-CreateSequenceDictionary-Picard)
 argument references. This does not add gVCF block conversion or make other drivers transactional.
-Batch cancellation stops its child process groups. Standalone shell drivers still do not forward
-a PID-targeted signal to every backend/descendant automatically: terminating just their shell PID
-can leave tool processes alive. Inspect and terminate the actual process group when needed; do not
-infer standalone cancellation safety from the batch tests. General driver supervision is pending.
+
+### Process Supervision
+
+`prepare_y_refs.sh` and `run_y_dual_liftover_experiment.sh` now enter the shared
+`process_supervisor.py` before loading config or starting tools. The public driver PID becomes the
+supervisor; the working shell and its tools run in a separate process group. Existing command lines,
+working directory, stdin/stdout/stderr and ordinary exit statuses are preserved.
+
+- Ctrl-C or `kill -TERM "$driver_pid"` stops the working group, not just the outer shell. SIGINT,
+  SIGTERM and SIGHUP are forwarded, with supervisor status `128 + signal` (130, 143, 129).
+- Cleanup gives the working shell up to five seconds to exit, then sends SIGKILL to remaining group
+  members, even if the shell already exited. Repeated stop requests cannot interrupt cleanup.
+  Background stragglers are also stopped after a normal or failed driver exit.
+- Nested supervised drivers stay in the owning group rather than creating an escaping session.
+  Internal `_BIO_TOOLS_SUPERVISED_*` environment markers are implementation details, not user
+  configuration or a security boundary. These drivers are for noninteractive tools, not terminal
+  job-control sessions or intentionally persistent background jobs.
+- The batch driver reuses the same startup/wait/cleanup runner, including SIGHUP handling. Its existing
+  staged publication/failure manifest behavior is unchanged. Sourcing `lib_liftover.sh` alone does
+  **not** supervise an arbitrary caller; the two entry points opt in explicitly. Signals are recorded
+  rather than raised during spawning and cleanup, closing the prior batch startup race and avoiding
+  loss of a first stop request during normal cleanup.
+
+This cannot catch SIGKILL, a power failure or termination of the supervisor before it starts. A tool
+that deliberately detaches into another session/process group is outside this process-group contract.
+Use a service manager/container/cgroup when containment of such jobs is required. Only live-process
+termination is promised; orphaned dead grandchildren may await the system's reaper.
+
+Standalone cancellation does **not** roll back copied references, sidecars, temporary files or
+partially written reports. Inspect retained files and use a fresh output/staging directory; no
+automatic resume, overwrite guard or atomic publication is added to those drivers. This is separate
+from the [ordinary-VCF batch lifecycle](#what-the-existing-drivers-actually-do).
+
+Synthetic coverage is in `test_process_supervisor.py` and `test_liftover_batch.py`: PID-targeted
+signals during dictionary creation/liftover in all three backend modes, non-Java indexing, nested
+drivers, pipelines, repeated requests, startup races and signal-ignoring descendants. Stand-in
+backends do not validate real Picard/GATK conversion or any biological result.
 
 ## Picard gVCF Limitation
 
