@@ -124,7 +124,8 @@ The resolver now writes schema `bio-tools.marker-resolution/v2` with:
   V2 declares the 21-column layout and known AD projection policy. The verifier still accepts V1's
   original 14-column schema; it checks observed widths before filtering rather than silently
   reinterpreting old columns. Empty tables are valid under either declared schema.
-  Input VCF/gVCF and reference **contents are not hashed**; paths are context, not identity proof.
+  Sample contents are hashed only with `--hash-input` (original file, before any temporary
+  indexing). Reference contents are not hashed; paths are context, not identity proof.
   The full status table is bound, not every derived/summary output or the whole workflow.
 
 Definition hash contract `bio-tools.marker-definitions/v1`:
@@ -158,7 +159,7 @@ differently. `--require-provenance` requires verified bindings, **not equal pane
 crosswalk, equal thresholds or biological accuracy. Inspect the recorded settings and definitions.
 
 Hashing streams marker-source bytes and input tables; output hashes are accumulated while writing.
-It does not add a full scan of huge sample gVCFs or FASTAs solely for hashing. The resolver's panel
+By default the resolver does not scan huge sample gVCFs or FASTAs solely for hashing. Its panel
 hash is constant-memory; the comparator still holds tables in memory and sorts its existing keys.
 Stat snapshots catch common concurrent changes, not malicious edits that preserve metadata. Input,
 filter and companion files cannot be clobbered through report paths, symlinks or hardlinks. Inferred
@@ -386,7 +387,9 @@ ranker leaves other reports stale; save matching run/script/resource revisions w
 Each extraction uses its matching hs1/hg38 reference through the common resolver; pysam is required.
 Optional `--min-gq/--min-dp` apply to all branches' marker states (default: unset).
 
-Default output path is under the caller's working directory: `./experiments/...`.
+Use a new or empty output directory (default under the caller's working directory: `./experiments/...`).
+The native ordinary VCF is hashed for [source-side reject checks](LIFTOVER.md#source-record-reject-evidence).
+Both conversions emit reject companions. Neither conversion accepts gVCF confidence blocks.
 Run it from a private working directory for sensitive sample data.
 Supports `--java-opts` (or env `PICARD_JAVA_OPTS`) for LiftoverVcf heap sizing.
 Uses `RECOVER_SWAPPED_REF_ALT=true` to retain loci where reference/alternate
@@ -438,7 +441,7 @@ Canonical usage:
   Duplicate inputs (including hardlinks), colliding stems and malformed/truncated streams fail early.
 - Paths containing spaces and dotted stems are preserved. An ordinary variant-only file with a
   `.gvcf` suffix is treated as VCF, not as a validated gVCF conversion; same-stem inputs collide.
-- Accepted/rejected VCFs, indexes, optional primary subsets, `liftover_report.tsv`, `manifest.json`
+- Accepted/rejected VCFs, reject provenance companions, indexes, optional primary subsets, `liftover_report.tsv`, `manifest.json`
   and tool logs are staged in a hidden sibling directory. The batch is published with one directory
   rename only after decoding, indexed reads, sample-header checks and record conservation pass.
   `--primary-only` still filters after conversion, not before the source scan.
@@ -519,8 +522,12 @@ valid companions for all datasets; default legacy compatibility is explicitly la
 An old expected-state report requires the matching option or a fresh prefix to prevent stale
 partial reruns. Validation precedes report creation, but later I/O failure is not transactional.
 New 21-column inputs also export raw/contextual/mapped AD in the matrix and expected report; old
-tables remain explicitly unknown, not DP-derived. Definitive liftover-loss provenance is still absent; see the
-[comparison guide](LIFTOVER.md#comparing-native-hs1-lifted-hg38-and-direct-hg38) for remaining limits.
+tables remain explicitly unknown, not DP-derived.
+
+Optional `--reject-evidence SOURCE_DATASET SOURCE_VCF REJECT_VCF` annotates **source** rows with
+verified record-level reject evidence in matrix/expected reports. Requires driver and resolver
+companions; sample matching also requires `--hash-input`. It never assigns a reason based on a
+missing target ID. See [both dual-Y examples and limits](LIFTOVER.md#source-record-reject-evidence).
 
 ### genos_annotate.sh
 Genos Research provided exome VCF's have weird format which cointains NT=Not Targeted Regions and NC=No Call.

@@ -148,7 +148,7 @@ def companion_path(table):
     return None
 
 
-def _unique_object(pairs):
+def unique_object(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
@@ -157,7 +157,7 @@ def _unique_object(pairs):
     return result
 
 
-def _valid_fingerprint(record):
+def valid_fingerprint(record):
     return (isinstance(record, dict) and isinstance(record.get("path"), str)
             and type(record.get("size_bytes")) is int and record["size_bytes"] >= 0
             and isinstance(record.get("sha256"), str)
@@ -175,7 +175,7 @@ def verify_companion(table, table_record, panel, column_counts, *, required=Fals
     before = snapshot(path)
     manifest_record = fingerprint(path)
     with path.open(encoding="utf-8") as handle:
-        data = json.load(handle, object_pairs_hook=_unique_object)
+        data = json.load(handle, object_pairs_hook=unique_object)
     assert_unchanged(path, before)
     if not isinstance(data, dict) or not isinstance(data.get("schema"), str) or data["schema"] not in RESOLVER_COLUMNS:
         raise ValueError(f"unsupported resolver provenance schema: {path}")
@@ -183,7 +183,7 @@ def verify_companion(table, table_record, panel, column_counts, *, required=Fals
     if data["schema"] == RESOLVER_SCHEMA and data.get("allele_depth_policy") != AD_POLICY:
         raise ValueError(f"unsupported allele-depth provenance policy: {path}")
     binding = data.get("status_table")
-    if not _valid_fingerprint(binding) or any(binding[k] != table_record[k] for k in ("sha256", "size_bytes")):
+    if not valid_fingerprint(binding) or any(binding[k] != table_record[k] for k in ("sha256", "size_bytes")):
         raise ValueError(f"status table does not match resolver provenance: {table}")
     observed = data.get("panel")
     if (not isinstance(observed, dict) or type(observed.get("rows")) is not int
@@ -191,6 +191,6 @@ def verify_companion(table, table_record, panel, column_counts, *, required=Fals
             or not column_counts.issubset({len(columns)})):
         raise ValueError(f"marker definitions/schema do not match resolver provenance: {table}")
     sources = data.get("marker_sources")
-    if not isinstance(sources, list) or not sources or not all(_valid_fingerprint(r) for r in sources):
+    if not isinstance(sources, list) or not sources or not all(valid_fingerprint(r) for r in sources):
         raise ValueError(f"invalid marker-source provenance: {path}")
     return {"state": "verified_table_binding", "manifest": manifest_record, "resolver": data}

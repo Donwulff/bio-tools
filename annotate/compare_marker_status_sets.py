@@ -14,12 +14,14 @@ import argparse
 import csv
 import re
 import sys
+import zlib
 from collections import Counter
 from itertools import combinations
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from marker_schema import AD_COLUMNS, CALLABLE, STATUSES, ad_fields, derived_allele
+from liftover_rejects import describe_match, read_evidence, sidecar
 from marker_provenance import (COMPARISON_SCHEMA, DigestWriter, PanelHash, assert_unchanged,
                                companion_path, expected_panel, fingerprint, protect_outputs,
                                selected_panel, snapshot, verify_companion, write_json)
@@ -174,7 +176,7 @@ def load_expected(path: Path) -> Dict[str, str]:
     return expected
 
 
-def expected_report(rows_by_ds: Dict[str, Rows], expected: Dict[str, str]):
+def expected_report(rows_by_ds: Dict[str, Rows], expected: Dict[str, str], reject_matches):
     details, summaries = [], []
     for name, rows in rows_by_ds.items():
         by_id = {}
@@ -194,6 +196,10 @@ def expected_report(rows_by_ds: Dict[str, Rows], expected: Dict[str, str]):
                             *([row[0], row[1], row[8], row[9], row[10], row[13] if len(row) > 13 else "."]
                               if row else [".", ".", ".", ".", ".", "missing_marker"]),
                             *ad_fields(row)])
+            if reject_matches:
+                evidence = reject_matches.get(name)
+                details[-1].extend([evidence[0], describe_match(evidence, row)]
+                                   if evidence else [".", "not_requested"])
         summaries.append([name, len(expected), counts["match"] + counts["conflict"],
                           counts["match"], counts["conflict"], counts["unresolved"]])
     return details, summaries
@@ -222,6 +228,9 @@ def main() -> int:
     ap.add_argument("--expected-states", help="TSV of ID and expected derived/ancestral state for explicit path QC")
     ap.add_argument("--require-provenance", action="store_true",
                     help="require resolver companions with verified table/definition binding for every input")
+    ap.add_argument("--reject-evidence", nargs=3, action="append", default=[],
+                    metavar=("SOURCE_DATASET", "SOURCE_VCF", "REJECT_VCF"),
+                    help="match a driver-bound reject file to the source dataset (repeatable)")
     ap.add_argument("--force", action="store_true", help="replace existing reports (never input files)")
     args = ap.parse_args()
     if args.allow_reverse_complement and args.key_mode != "id":
@@ -239,6 +248,11 @@ def main() -> int:
                 raise ValueError(f"input file not found: {p}")
             datasets.append((name, p))
         auxiliary = [Path(p) for p in (args.id_list, args.expected_states) if p]
+        reject_inputs = {}
+        for name, source, rejected in args.reject_evidence:
+            if name not in dict(datasets) or name in reject_inputs:
+                raise ValueError(f"unknown or duplicate reject source dataset: {name!r}")
+            reject_inputs[name] = (Path(source), Path(rejected))
         # Pin all files before parsing their contents, including filter panels.
         identities = [(path, snapshot(path)) for path in auxiliary]
         auxiliary_records = {str(path): fingerprint(path) for path in auxiliary}
@@ -247,6 +261,7 @@ def main() -> int:
         rows_by_ds: Dict[str, Rows] = {}
         keys_union: set[Key] = set()
         dataset_provenance = []
+        reject_matches = {}
         for name, p in datasets:
             identities.append((p, snapshot(p)))
             record = fingerprint(p)
@@ -266,6 +281,12 @@ def main() -> int:
                                        "status_column_counts": sorted(column_counts),
                                        "selected_panel": selected_panel(rows),
                                        "collapsed_identical_rows": collapsed})
+            if name in reject_inputs:
+                source, rejected = reject_inputs[name]
+                identities.extend((path, snapshot(path)) for path in (source, rejected, sidecar(rejected)))
+                audit, matches = read_evidence(source, rejected, resolver, rows, args.key_mode)
+                dataset_provenance[-1]["reject_evidence"] = audit
+                reject_matches[name] = (audit["run"]["kind"], matches)
         pair_rows = [compare_pair(a, b, rows_by_ds[a], rows_by_ds[b], keys_union, args.allow_reverse_complement)
                      for (a, _), (b, _) in combinations(datasets, 2)]
         expected = load_expected(Path(args.expected_states)) if args.expected_states else {}
@@ -273,7 +294,7 @@ def main() -> int:
             if ((id_filter is not None and marker_id not in id_filter) or
                     (id_re is not None and id_re.search(marker_id) is None)):
                 raise ValueError(f"expected marker {marker_id!r} is excluded by the ID filter")
-        expected_rows, expected_summaries = expected_report(rows_by_ds, expected) if expected else ([], [])
+        expected_rows, expected_summaries = expected_report(rows_by_ds, expected, reject_matches) if expected else ([], [])
 
         outputs = {kind: Path(f"{args.out_prefix}.{kind}.tsv") for kind in
                    (["matrix", "summary", "pairwise", "expected"] if expected else ["matrix", "summary", "pairwise"])}
@@ -293,7 +314,7 @@ def main() -> int:
         for path, identity in identities:
             assert_unchanged(path, identity)
         outputs["matrix"].parent.mkdir(parents=True, exist_ok=True)
-    except (ValueError, OSError, re.error) as exc:
+    except (ValueError, OSError, re.error, EOFError, zlib.error) as exc:
         raise SystemExit(f"ERROR: {exc}") from None
 
     matrix_path, summary_path = outputs["matrix"], outputs["summary"]
@@ -307,6 +328,8 @@ def main() -> int:
         header.extend(f"{name}.{field}" for field in ["CHROM", "POS", "REF", "ALT", "AA", "SOURCE", "reason"])
     for name, _ in datasets:
         header.extend(f"{name}.{field}" for field in AD_COLUMNS)
+    for name, (kind, _) in reject_matches.items():
+        header.append(f"{name}.{kind}_source_reject")
 
     with DigestWriter(matrix_path) as out:
         w = csv.writer(out, delimiter="\t")
@@ -332,6 +355,8 @@ def main() -> int:
                            if src else ["."] * 7)
             for name, _ in datasets:
                 row.extend(ad_fields(rows_by_ds[name].get(key)))
+            for name, evidence in reject_matches.items():
+                row.append(describe_match(evidence, rows_by_ds[name].get(key)))
             w.writerow(row)
     report_records["matrix"] = out.description()
 
@@ -368,7 +393,8 @@ def main() -> int:
     if expected:
         with DigestWriter(outputs["expected"]) as out:
             writer = csv.writer(out, delimiter="\t")
-            writer.writerow(["dataset", "ID", "expected", "status", "comparison", "CHROM", "POS", "GT", "GQ", "DP", "reason", *AD_COLUMNS])
+            extra = ["reject_kind", "source_reject"] if reject_matches else []
+            writer.writerow(["dataset", "ID", "expected", "status", "comparison", "CHROM", "POS", "GT", "GQ", "DP", "reason", *AD_COLUMNS, *extra])
             writer.writerows(expected_rows)
         report_records["expected"] = out.description()
 

@@ -8,7 +8,7 @@ excluded.
 
 ## Compact Handoff
 
-Updated **2026-10-29** for the local checkpoint and reusable-tooling follow-up. The remote inventory below
+Updated **2026-12-11** for the local checkpoint and reusable-tooling follow-up. The remote inventory below
 retains its 2026-10-28 date; remote status was not rechecked as part of committing local work.
 
 - The documentation reconciliation, reviewed Work research snapshots and marker-resolver
@@ -52,9 +52,10 @@ retains its 2026-10-28 date; remote status was not rechecked as part of committi
   [process supervision](RUNLOG.md#2026-10-29---standalone-liftover-driver-supervision)
   [panel provenance](RUNLOG.md#2026-10-29---marker-panel-provenance-and-bindings)
   and [AD export](RUNLOG.md#2026-10-29---allele-depth-export).
-- Comparator duplicate/allele safeguards, callable/expected-panel metrics and shared reference
-  validation, panel bindings and AD export are implemented below. Next: exact liftover-loss evidence and trusted
-  crosswalks. Full gVCF block liftover is separate
+- Both drivers now bind [source-side reject evidence](annotate/LIFTOVER.md#source-record-reject-evidence)
+  to ordinary VCF conversions. Comparator annotations are optional and do not infer missing
+  target identities. Next: trusted coordinate/allele crosswalks and real-backend checks.
+  Full gVCF block liftover is separate
   and is **not** repaired by the native-query correction.
 - Research decisions remain in the open-work table below. Do not relaunch experiments, change
   registrations or use private sample data as an implicit continuation of a tooling fix.
@@ -269,7 +270,7 @@ rule after its outcome is known.
 | FC3, supplement parsing | FC3 repair needs a separate registration/rerun; independent spreadsheet-parser check remains unrecorded |
 | Modern three-way QC | Repeat with identical marker definitions, native gVCF evidence, explicit missingness and trusted expected-path definitions; keep every result external |
 | Liftover tooling | Reference checks, shared discovery/config/backend, standalone process supervision and ordinary-VCF batch preflight/staged publication implemented; tool/resource provenance and other drivers' publication safety remain open, as does gVCF block conversion |
-| Marker comparator | Duplicate/allele guards, callable/expected-panel reports, selected/expected hashes and descriptive AD export implemented; verified crosswalks and exact reject provenance remain open |
+| Marker comparator | Duplicate/allele guards, callable/expected-panel reports, selected/expected hashes, descriptive AD and exact source reject evidence implemented; verified crosswalks remain open |
 | Marker resolution/quality | Native-reference block lookup, all-state thresholds, source/emitted-panel hashes and status bindings implemented with synthetic tests; matched-panel sample QC and broader allele validation remain pending |
 | Ranking output | Separate marker evidence from clade placement; retain current heuristic weights as descriptive, not learned probabilities |
 | Novel scan and external callers | `y_novel_scan.py` is still absent; PathPhynder/Yleaf cross-checks and optional installs have no recorded end-to-end validation |

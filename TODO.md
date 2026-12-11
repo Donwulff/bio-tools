@@ -1,6 +1,6 @@
 # TODO
 
-Status updated 2026-10-29. See [SITUATION.md](SITUATION.md) for research/PR status and unresolved
+Status updated 2026-12-11. See [SITUATION.md](SITUATION.md) for research/PR status and unresolved
 registered work. Items below concern reusable tooling; they are not authorization to change
 registered thresholds or rerun sample analyses.
 
@@ -25,9 +25,10 @@ registered thresholds or rerun sample analyses.
    advertising that capability. See [annotate/LIFTOVER.md](annotate/LIFTOVER.md).
 8. Comparator: duplicate/conflict safeguards, callable-only metrics and explicit expected-panel
    denominators are implemented and synthetic-tested. Raw/contextual/ancestral/derived AD now
-   appends to status tables and matrix/expected reports, without changing calls/scores. Remaining:
-   trusted coordinate/allele crosswalks, and actual
-   liftover-reject provenance. Missing table IDs must not be labelled rejected loci automatically.
+   appends to status tables and matrix/expected reports, without changing calls/scores.
+   Source-side reject evidence for exact ordinary-VCF records implemented with driver companions;
+   missing table IDs are not rejected loci. Remaining: trusted coordinate/allele crosswalks
+   and real-backend validation. See [reject checks](annotate/LIFTOVER.md#source-record-reject-evidence).
    Versioned source/table bindings, exact selected/expected panel hashes and report byte hashes are
    now shared with the resolver (synthetic-tested). V1/V2 bindings remain verifiable; tables without
    companions remain explicitly unverified and old tables do not acquire invented AD.

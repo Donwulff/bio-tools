@@ -211,7 +211,8 @@ termination is promised; orphaned dead grandchildren may await the system's reap
 
 Standalone cancellation does **not** roll back copied references, sidecars, temporary files or
 partially written reports. Inspect retained files and use a fresh output/staging directory; no
-automatic resume, overwrite guard or atomic publication is added to those drivers. This is separate
+automatic resume or atomic publication is added to those drivers. Dual-Y now requires a new or
+empty output directory to avoid mixing runs. This is separate
 from the [ordinary-VCF batch lifecycle](#what-the-existing-drivers-actually-do).
 
 Synthetic coverage is in `test_process_supervisor.py` and `test_liftover_batch.py`: PID-targeted
@@ -276,8 +277,9 @@ batch path only; it does not make the dual-Y or other drivers transactional.
 
 The manifest records resolved input paths, sample names, stat snapshots, backend paths, JVM options
 and per-input counts. Keep it external for private samples. Snapshots detect common in-flight input
-changes, not all modifications or cryptographic identity; resource hashes and tool-version provenance
-are still separate work. Reference preparation reuses `lib_liftover.sh`: missing metadata may be
+changes, not all modifications. New [reject companions](#source-record-reject-evidence) add VCF
+and chain hashes; reference hashes and tool versions are still separate work.
+Reference preparation reuses `lib_liftover.sh`: missing metadata may be
 created after successful batch preflight and is not rolled back with sample outputs. Invalid existing
 sidecars are not replaced. Structural VCF preflight is not a complete VCF-spec validator; Picard and
 staged-output decoding check the remaining semantics before publication.
@@ -314,6 +316,71 @@ CHAIN_HS1_TO_HG38=/path/to/hs1ToHg38.over.chain.gz
 This reflects current CLI options; it is not a claim that those paths or that heap fit every input.
 Reference loading and VCF sorting are separate memory costs. Use `--backend gatk` instead of the jar
 option to run through GATK, or choose another supported backend as above; record the actual version.
+
+## Source Record Reject Evidence
+
+Ask **which source record did the converter reject?** Do not ask a missing target ID to
+answer that question. In a dual-Y run there are two independent checks. Run either command
+on its own; neither needs a cross-assembly join. Use a fresh output prefix per check.
+
+```bash
+# RUN = completed dual-Y output directory; SAMPLE_VCF = original ordinary hs1 VCF.
+python3 "$REPO_ROOT/annotate/compare_marker_status_sets.py" \
+  --input "catalogue=$RUN/hg38_from_sample_lifted.marker_status.tsv" \
+  --reject-evidence catalogue "$RUN/markers_hg38.clean.vcf.gz" "$RUN/markers_hs1.reject.vcf.gz" \
+  --out-prefix "$ANALYSIS_DIR/marker-loss"
+
+python3 "$REPO_ROOT/annotate/compare_marker_status_sets.py" \
+  --input "native=$RUN/hs1_from_markers_lifted.marker_status.tsv" \
+  --reject-evidence native "$SAMPLE_VCF" "$RUN/sample_hg38_lifted.reject.vcf.gz" \
+  --out-prefix "$ANALYSIS_DIR/sample-loss"
+```
+
+- **Marker hg38 to hs1:** the first table contains the *source marker definitions*, despite
+  using lifted sample calls. Use the sanitized VCF actually passed to Picard, not the download
+  or GFF3. Exact CHROM, POS, ID, REF and ordered ALT are required. A rejected marker is not a
+  rejected sample variant. Sanitization losses, nonqueried contigs and aliases are not inferred.
+- **Sample hs1 to hg38:** the second table uses the *source sample calls* with a lifted marker
+  catalogue. Match the selected variant's CHROM, POS, REF and ordered ALT, not the marker's
+  contrast or ID. Require uniqueness even across different variant IDs and check the reject ID
+  against the source. A matched record can cover multiple markers and carry additional alleles;
+  this does not prove a specific marker allele was present. A locus without a lifted marker has
+  no row here. This is not a census of all sample rejects.
+- For a batch, supply the original VCF, the corresponding full reject VCF and a source-side
+  table from `y_haplo_from_markers.py --hash-input` on that same ordinary VCF. Dual-Y enables
+  this option automatically on the native **VCF** only. The native gVCF cannot stand in for it.
+  Primary-contig subsetting after conversion is not a rejection.
+
+Both drivers share `liftover_rejects.py`. Each conversion writes
+`<reject.vcf.gz>.provenance.json` (schema `bio-tools.liftover-rejects/v1`) after checking
+ordinary-VCF structure, sample order and count conservation. It records direction, backend
+settings, reference path, SHA-256 and sizes for the source, full accepted and reject VCFs and
+chain, record totals and counts by literal reject FILTER. Output filenames are relative to the
+companion. The batch manifest points to each companion. Keep them private and together.
+These are conversion records, **not** workflow completion markers; use only completed runs.
+
+The comparator verifies the source table's resolver binding, the matching source VCF and
+reject bytes, scans both VCFs and checks selected reject keys against source multiplicities.
+The comparison JSON includes the run record and companion hash. No authentication, accepted
+file recheck, reference identity, chain validation, or target attribution is implied.
+Do not backfill old runs from filenames. Hashing and scans cost extra sequential I/O; restrict
+the selected marker set with `--id-list` to reduce memory, not to bypass verification.
+
+One `--reject-evidence` per source dataset appends `<dataset>.marker_source_reject` or
+`<dataset>.sample_source_reject` to the matrix. With `--expected-states`, the expected
+report gains `reject_kind` and `source_reject`; unrequested datasets say `not_requested`.
+Calls, reasons, ranks and agreement denominators are unchanged.
+
+- A literal FILTER string means a unique exact source record matched. Preserve existing
+  filters alongside Picard's reason: [HTSJDK filter() adds a tag](https://github.com/samtools/htsjdk/blob/master/src/main/java/htsjdk/variant/variantcontext/VariantContextBuilder.java).
+  Recognized tags include `NoTarget`, `CannotLiftOver`, `MismatchedRefAllele` and both
+  [2.27.1](https://github.com/broadinstitute/picard/blob/2.27.1/src/main/java/picard/vcf/LiftoverVcf.java)
+  and [newer](https://github.com/broadinstitute/picard/blob/master/src/main/java/picard/vcf/LiftoverVcf.java)
+  spellings of the interval failure. Unknown-only or PASS reject filters fail validation.
+- `ambiguous_duplicate`: multiple source records share the key, even if only one was rejected.
+- `not_assessable`: no source row, no explicit sample variant or unsupported allele representation.
+  Only distinct literal uppercase A/C/G/T sequences are matched; no normalization or complement.
+- `no_exact_reject`: no such match in this reject file. **Not proof of acceptance or callability.**
 
 ## Comparing Native hs1, Lifted hg38 and Direct hg38
 
@@ -378,7 +445,7 @@ Optional `--expected-states` takes a trusted ID/state panel and reports the enti
 including IDs missing from the input. Filtered/ambiguous/no-call states remain unresolved, not
 ancestral conflicts. This is an explicit expected-panel comparison, not automatic tree/path
 construction or proof of the expected states. Missing marker rows alone do not prove liftover
-rejection: unqueried panel entries and rejected coordinates still need separate provenance.
+rejection: use [source record evidence](#source-record-reject-evidence) separately.
 New resolver runs append raw AD/sample context and exact ancestral/derived components; the
 comparator carries them into matrix/expected reports. It does not infer AD from legacy DP, turn
 unavailable values into zero, normalize indel representations, or treat symbolic/block depths as
@@ -396,9 +463,8 @@ hash differently; matching hashes or valid table bindings do not verify the coor
 expected states, catalogue freshness or accuracy. See the [versioned contract and privacy limits](README.md#marker_provenancepy).
 V2 resolver provenance declares the 21-column AD extension and policy; V1 14-column companions
 remain verifiable, and definition hashes are unchanged. AD changes the complete table binding,
-not the marker panel hash. These hashes still do not supply chain/FASTA/tool hashes or
-locus-specific reject provenance,
-and do not turn Picard gVCF conversion into a validated operation.
+not the marker panel hash. Resolver hashes alone do not supply liftover evidence or
+turn Picard gVCF conversion into a validated operation.
 
 Within a trusted expected Y path, review ancestral/derived conflicts, equivalent-marker support,
 DP, allele-specific AD, GQ and BAM-level MAPQ/strand evidence. Count unique loci and molecules rather

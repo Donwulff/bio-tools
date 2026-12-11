@@ -4,7 +4,6 @@
 import argparse
 import csv
 from datetime import datetime, timezone
-import gzip
 import json
 import os
 from pathlib import Path
@@ -15,6 +14,7 @@ import sys
 import tempfile
 import zlib
 
+from liftover_rejects import VcfError as BatchError, check_destination, scan_vcf, lift_vcf, sidecar
 from liftover_resources import ResourceError, config_environment, find_reference
 from liftover_backend import DEFAULT_JAVA_OPTS, MODES, select_backend
 from process_supervisor import ProcessInterrupted as Interrupted, run_process_group
@@ -23,10 +23,6 @@ from process_supervisor import ProcessInterrupted as Interrupted, run_process_gr
 SCRIPT_DIR = Path(__file__).resolve().parent
 PRIMARY_CONTIGS = [f"chr{i}" for i in range(1, 23)] + ["chrX", "chrY", "chrM"]
 VCF_SUFFIXES = (".g.vcf.gz", ".gvcf.gz", ".vcf.gz", ".g.vcf", ".gvcf", ".vcf")
-
-
-class BatchError(Exception):
-    pass
 
 
 def require_file(path):
@@ -46,61 +42,6 @@ def assert_unchanged(path, expected):
         raise BatchError(f"input changed during this run: {path}")
 
 
-def scan_vcf(path):
-    """Structural scan; Picard validates remaining VCF semantics inside staging.
-
-    Sniff compression rather than trusting suffixes. Reading gzip to EOF also
-    checks its checksum/trailer; no truncation tolerance is enabled.
-    """
-    with path.open("rb") as raw:
-        compressed = raw.read(2) == b"\x1f\x8b"
-    opener = gzip.open if compressed else open
-    columns = None
-    count = 0
-    with opener(path, "rt", encoding="utf-8") as handle:
-        for lineno, line in enumerate(handle, 1):
-            line = line.rstrip("\r\n")
-            if lineno == 1 and not line.startswith("##fileformat=VCFv4."):
-                raise BatchError(f"{path}: missing VCFv4 fileformat header")
-            if line.startswith("##") and columns is None:
-                continue
-            if line.startswith("#CHROM\t") and columns is None:
-                columns = line.split("\t")
-                fixed = ["#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO"]
-                if columns[:8] != fixed or (len(columns) != 8 and
-                        (len(columns) < 10 or columns[8] != "FORMAT")):
-                    raise BatchError(f"{path}:{lineno}: malformed VCF columns")
-                samples = columns[9:]
-                if len(set(samples)) != len(samples) or any(not s for s in samples):
-                    raise BatchError(f"{path}:{lineno}: empty or duplicate sample names")
-                continue
-            if columns is None or line.startswith("#"):
-                raise BatchError(f"{path}:{lineno}: misplaced/missing VCF header")
-            fields = line.split("\t")
-            if len(fields) != len(columns):
-                raise BatchError(f"{path}:{lineno}: record/header column count differs")
-            try:
-                pos = int(fields[1])
-                if pos < 1 or not all(fields[i] for i in (0, 3, 4)):
-                    raise ValueError()
-                ends = [v[4:] for v in fields[7].split(";") if v.startswith("END=")]
-                if len(ends) > 1 or (ends and int(ends[0]) < pos):
-                    raise ValueError()
-            except ValueError as exc:
-                raise BatchError(f"{path}:{lineno}: invalid POS/REF/ALT/END") from exc
-            if {"<NON_REF>", "<*>"}.intersection(fields[4].split(",")) or (
-                    fields[4] == "." and ends):
-                raise BatchError(
-                    f"{path}:{lineno}: unsupported gVCF/reference-confidence record; "
-                    "Picard does not provide validated block conversion. Use an ordinary "
-                    "variant VCF, or query the native gVCF with lifted markers instead."
-                )
-            count += 1
-    if columns is None:
-        raise BatchError(f"{path}: missing #CHROM header")
-    return {"records": count, "samples": columns[9:]}
-
-
 def output_stem(path):
     name = path.name
     for suffix in VCF_SUFFIXES:
@@ -110,12 +51,6 @@ def output_stem(path):
     if not name or any(ord(c) < 32 or ord(c) == 127 for c in name):
         raise BatchError(f"invalid output basename: {path}")
     return name
-
-
-def check_destination(path):
-    if path.is_symlink() or (path.exists() and
-                            (not path.is_dir() or any(path.iterdir()))):
-        raise BatchError(f"output directory must be new or empty (no overwrite): {path}")
 
 
 def run_command(argv, log, env_updates=None):
@@ -131,10 +66,11 @@ def run_command(argv, log, env_updates=None):
         raise BatchError(f"command exited {code}; see {log}")
 
 
-def validate_output(path, expected_samples):
+def validate_output(path, expected_samples, info=None):
     import pysam
 
-    info = scan_vcf(path)
+    if info is None:
+        info = scan_vcf(path)
     if info["samples"] != expected_samples:
         raise BatchError(f"output sample names/order changed: {path}")
     # Decode all records and read through the generated index before publication.
@@ -251,17 +187,14 @@ def execute(args):
             rejected = stage / plan["reject_vcf"]
             log = stage / "logs" / f"{plan['stem']}.tools.log"
             print(f"Liftover: {source.name}", flush=True)
-            argv, updates = backend.invocation("LiftoverVcf", ["--INPUT", source, "--OUTPUT", lifted,
-                "--CHAIN", chain, "--REFERENCE_SEQUENCE", ref, "--REJECT", rejected,
-                "--RECOVER_SWAPPED_REF_ALT", "true", "--WARN_ON_MISSING_CONTIG", "true"])
-            run_command(argv, log, updates)
+            accepted, rejects = lift_vcf(
+                "sample", backend, source, chain, ref, lifted, rejected,
+                lambda argv, updates: run_command(argv, log, updates), source_info=plan)
+            plan["reject_provenance"] = sidecar(rejected).name
             for path in (lifted, rejected):
                 run_command(["tabix", "-p", "vcf", str(path)], log)
-            n_lifted = validate_output(lifted, plan["samples"])
-            n_rejected = validate_output(rejected, plan["samples"])
-            if n_lifted + n_rejected != plan["records"]:
-                raise BatchError(f"record conservation failed for {source.name}: "
-                                 f"{n_lifted} + {n_rejected} != {plan['records']}")
+            n_lifted = validate_output(lifted, plan["samples"], accepted)
+            n_rejected = validate_output(rejected, plan["samples"], rejects)
             n_primary = None
             if plan["primary_vcf"]:
                 primary = stage / plan["primary_vcf"]

@@ -31,7 +31,7 @@ See also `TODO.md` for pending improvements to build scripts.
 
 ## Testing Guidelines
 - There is no repository-wide test runner. `sh annotate/run_tests.sh` runs the focused annotation
-  suites (synthetic comparator/provenance/allele-depth/reference/resource/backend/supervisor/batch/resolver tests and the local-tree checks).
+  suites (synthetic comparator/provenance/reject/allele-depth/reference/resource/backend/supervisor/batch/resolver tests and the local-tree checks).
 - Validate changes by running the affected script on representative data and checking outputs with domain tools (e.g., `samtools`, `bcftools`).
 - Use `results/` PDFs as qualitative comparisons where relevant.
 - Synthetic marker regressions: `python3 annotate/test_y_haplo_from_markers.py`; local-tree checks:
@@ -118,6 +118,10 @@ In addition to this file:
   directory; failed stages/logs are retained, and only validated complete batches are published.
 - Comparator IDs across assemblies need a verified crosswalk. Complement permission is not
   identity verification; callable agreement is not accuracy and alias counts are not molecules.
+- Both drivers use `annotate/liftover_rejects.py` for ordinary VCF conversion and reject bindings.
+  Match evidence only to the actual source: clean hg38 marker VCF or native hs1 sample VCF
+  (resolver `--hash-input`). Never label missing IDs, unqueried rows or duplicate keys as a
+  unique reject. A conversion companion does not certify target identity or workflow completion.
 - Marker fingerprints/companions share `annotate/marker_provenance.py`. Preserve versioned hash
   framing and distinguish raw source bytes, ordered emitted definitions, comparison-key-ordered
   selected panels and table/report bindings. `--require-provenance` is not crosswalk verification

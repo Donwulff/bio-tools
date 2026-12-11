@@ -478,6 +478,8 @@ def sample_for_pos(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Y marker status from VCF/gVCF.")
     ap.add_argument("-i", "--input", required=True, help="sample VCF/gVCF (plain or gzip)")
+    ap.add_argument("--hash-input", action="store_true",
+                    help="bind sample file bytes for source-side liftover reject evidence")
     ap.add_argument("--markers", required=True, help="marker VCF or GFF3 (YBrowse/ISOGG)")
     ap.add_argument("--reference", help="matching sample-assembly indexed FASTA; needed for interior gVCF block bases (requires pysam)")
     ap.add_argument("-o", "--out-prefix", required=True, help="output prefix")
@@ -522,6 +524,7 @@ def main() -> int:
                     tracked_paths)
     identities = [(path, snapshot(path)) for path in tracked_paths]
     marker_sources = [fingerprint(path) for path in source_paths]
+    input_binding = fingerprint(in_path) if args.hash_input else {"path": str(in_path)}
     panel = PanelHash()
 
     temp_dir: Optional[tempfile.TemporaryDirectory[str]] = None
@@ -673,7 +676,7 @@ def main() -> int:
         "status_table": m_out.description(),
         "settings": {"chrom": args.chrom, "site_filter_mode": args.site_filter_mode,
                      "min_gq": args.min_gq, "min_dp": args.min_dp},
-        "input": {"path": str(in_path), "content_hashed": False,
+        "input": {**input_binding, "content_hashed": args.hash_input,
                   "sample_selection": {"mode": "name", "name": args.sample} if args.sample else {"mode": "first"}},
         "reference": {"path": args.reference, "content_hashed": False},
     })

@@ -2024,3 +2024,30 @@ unsuppressed ShellCheck. The original-header plain/indexed/temporary-index and t
 regressions ran successfully, not skipped. AST, local Markdown link/anchor, added-line privacy/path
 and protected scientific-file checks passed. Follow-up read-only review found no remaining
 actionable issue after the sticky-state and original-header fixes.
+
+## 2026-12-11 - Source Record Reject Evidence
+
+The ordinary batch and dual-Y drivers now share the structural VCF scan, destination
+check, LiftoverVcf invocation and conversion evidence in `annotate/liftover_rejects.py`.
+Each reject companion binds source, accepted and reject bytes, chain, direction and
+filter counts. The dual driver takes a fresh output directory and hashes the native
+ordinary sample VCF via the resolver's opt-in `--hash-input`; this does not add a full
+hash pass to native gVCF queries by default.
+
+The comparator's optional `--reject-evidence` reports exact source-side matches in
+matrix and expected reports. Marker evidence uses the sanitized marker catalogue;
+sample evidence uses the selected sample variant, including its complete ordered ALT.
+Keep site filters alongside the Picard reason. Duplicate source keys, unavailable
+records and no exact reject are separate outcomes. No target absence, call status,
+rank or accuracy inference follows. See [examples and limits](annotate/LIFTOVER.md#source-record-reject-evidence).
+
+Validation used `sh annotate/run_tests.sh`, rerunning affected suites after refinements,
+ShellCheck on the driver/helpers and `git diff --check`. Synthetic tests cover bindings,
+mixed filters, missing IDs, duplicate records, changed files, direction/allele checks,
+output protection, both drivers and all backend modes. Stand-in Java backends with real
+indexing tools exercise the plumbing, not Picard/GATK conversion accuracy. No real
+backend was available. No private inputs, scientific reruns or new data downloads.
+Trusted cross-assembly mapping and gVCF block conversion remain separate work.
+
+Final coverage: 317 unit tests (including 21 reject and 40 batch/lifecycle tests)
+and 40 local-tree checks passed. ShellCheck and whitespace checks passed.

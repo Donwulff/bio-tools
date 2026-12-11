@@ -43,7 +43,7 @@ Defaults:
   reference-based marker resolution requires pysam
 
 Output:
-  <out-dir>/summary.tsv
+  <out-dir>/summary.tsv and *.reject.vcf.gz.provenance.json (use a fresh directory)
 EOF
 }
 
@@ -198,7 +198,7 @@ fi
 if [ -z "$OUT_DIR" ]; then
   OUT_DIR="$(pwd)/experiments/y_dual_liftover_$(date +%Y%m%d_%H%M%S)"
 fi
-mkdir -p "$OUT_DIR"
+python3 "${SCRIPT_DIR}/liftover_rejects.py" prepare-directory "$OUT_DIR"
 
 MARKERS_HS1="${OUT_DIR}/markers_hs1.vcf.gz"
 MARKERS_HS1_REJECT="${OUT_DIR}/markers_hs1.reject.vcf.gz"
@@ -209,30 +209,18 @@ MARKERS_HG38_CLEAN="${OUT_DIR}/markers_hg38.clean.vcf.gz"
 "${SCRIPT_DIR}/sanitize_marker_vcf.sh" --input "$MARKERS_HG38" --output "$MARKERS_HG38_CLEAN"
 
 echo "Liftover markers: hg38 -> hs1"
-run_liftover_tool "$BACKEND_SPEC" LiftoverVcf \
-  --INPUT "$MARKERS_HG38_CLEAN" \
-  --OUTPUT "$MARKERS_HS1" \
-  --CHAIN "$CHAIN_HG38_TO_HS1" \
-  --REFERENCE_SEQUENCE "$REF_HS1" \
-  --REJECT "$MARKERS_HS1_REJECT" \
-  --RECOVER_SWAPPED_REF_ALT true \
-  --WARN_ON_MISSING_CONTIG true
+python3 "${SCRIPT_DIR}/liftover_rejects.py" lift --spec "$BACKEND_SPEC" marker \
+  "$MARKERS_HG38_CLEAN" "$CHAIN_HG38_TO_HS1" "$REF_HS1" "$MARKERS_HS1" "$MARKERS_HS1_REJECT"
 tabix -f "$MARKERS_HS1"
 
 echo "Liftover sample VCF: hs1 -> hg38"
-run_liftover_tool "$BACKEND_SPEC" LiftoverVcf \
-  --INPUT "$SAMPLE_VCF_HS1" \
-  --OUTPUT "$SAMPLE_HG38" \
-  --CHAIN "$CHAIN_HS1_TO_HG38" \
-  --REFERENCE_SEQUENCE "$REF_HG38" \
-  --REJECT "$SAMPLE_HG38_REJECT" \
-  --RECOVER_SWAPPED_REF_ALT true \
-  --WARN_ON_MISSING_CONTIG true
+python3 "${SCRIPT_DIR}/liftover_rejects.py" lift --spec "$BACKEND_SPEC" sample \
+  "$SAMPLE_VCF_HS1" "$CHAIN_HS1_TO_HG38" "$REF_HG38" "$SAMPLE_HG38" "$SAMPLE_HG38_REJECT"
 tabix -f "$SAMPLE_HG38"
 
 echo "Run marker-state extraction on hs1 branch"
 extract_markers() {
-  set -- -i "$1" --markers "$2" -o "$3" --reference "$4" \
+  set -- -i "$1" --markers "$2" -o "$3" --reference "$4" ${5:+"$5"} \
     --site-filter-mode deepvariant --bgzip-index-input
   [ -z "$MIN_GQ" ] || set -- "$@" --min-gq "$MIN_GQ"
   [ -z "$MIN_DP" ] || set -- "$@" --min-dp "$MIN_DP"
@@ -240,7 +228,7 @@ extract_markers() {
 }
 
 extract_markers "$SAMPLE_VCF_HS1" "$MARKERS_HS1" \
-  "${OUT_DIR}/hs1_from_markers_lifted" "$REF_HS1"
+  "${OUT_DIR}/hs1_from_markers_lifted" "$REF_HS1" --hash-input
 
 if [ -n "$SAMPLE_GVCF_HS1" ]; then
   extract_markers "$SAMPLE_GVCF_HS1" "$MARKERS_HS1" \

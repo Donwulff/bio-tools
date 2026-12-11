@@ -17,6 +17,8 @@ from unittest.mock import patch
 import zlib
 
 import liftover_to_hg38_batch as batch
+from liftover_rejects import sidecar
+from marker_provenance import fingerprint
 import process_supervisor as supervisor
 
 try:
@@ -88,8 +90,12 @@ if mode == "block":
     rows = [row.replace("\tG\t", "\t<NON_REF>\t") for row in rows]
 with pysam.BGZFile(str(out), "w") as handle:
     handle.write((header + ("" if mode == "all_rejected" else "".join(rows))).encode())
+if mode in ("all_rejected", "bad_reject"):
+    header = header.replace("#CHROM", '##FILTER=<ID=NoTarget,Description="Synthetic">\n#CHROM')
+    if mode == "all_rejected":
+        rows = [r.replace("\tPASS\t", "\tNoTarget\t") for r in rows]
 with pysam.BGZFile(str(reject), "w") as handle:
-    handle.write((header + ("".join(rows) if mode == "all_rejected" else "")).encode())
+    handle.write((header + ("".join(rows) if mode in ("all_rejected", "bad_reject") else "")).encode())
 if mode == "mutate_input":
     with source.open("a") as handle:
         handle.write("\n")
@@ -285,6 +291,20 @@ class BatchLifecycleTests(unittest.TestCase):
                 self.assertEqual(plan["lifted_records"], 0)
                 self.assertEqual(plan["rejected_records"], 0 if empty else 1)
                 self.assertEqual(plan["primary_records"], 0)
+                audit = json.loads((self.out / plan["reject_provenance"]).read_text())
+                self.assertEqual(audit["filter_counts"], {} if empty else {"NoTarget": 1})
+                self.assertEqual(audit["kind"], "sample")
+                for key, path in (("source", self.sample), ("accepted", self.out / plan["lifted_vcf"]),
+                                  ("rejected", self.out / plan["reject_vcf"]), ("chain", self.chain)):
+                    self.assertEqual(audit[key]["sha256"], fingerprint(path)["sha256"])
+                self.assertEqual(audit["rejected"]["path"], plan["reject_vcf"])
+
+    def test_bad_reject_filter_prevents_publication(self):
+        run = self.run_batch(mode="bad_reject")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("reject FILTER", run.stderr)
+        self.assertFalse(self.out.exists())
+        self.assertFalse(list(self.stages()[0].glob("*.provenance.json")))
 
     def test_missing_later_input_does_not_touch_outputs_or_reference_metadata(self):
         Path(str(self.ref) + ".fai").unlink()
@@ -427,6 +447,13 @@ class BatchLifecycleTests(unittest.TestCase):
                     cwd=self.root, env=env, capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertTrue((out / "summary.tsv").is_file())
+                for kind, prefix in (("marker", "markers_hs1"), ("sample", "sample_hg38_lifted")):
+                    audit = json.loads(sidecar(out / f"{prefix}.reject.vcf.gz").read_text())
+                    self.assertEqual(audit["kind"], kind)
+                    self.assertEqual(audit["backend"]["kind"], mode)
+                    self.assertEqual(audit["filter_counts"], {})
+                native = json.loads((out / "hs1_from_markers_lifted.provenance.json").read_text())
+                self.assertEqual(native["input"]["sha256"], fingerprint(self.sample)["sha256"])
                 for name in ("hs1_from_markers_lifted", "hg38_from_sample_lifted"):
                     rows = (out / f"{name}.marker_status.tsv").read_text().splitlines()
                     self.assertEqual(len(rows), 1)
@@ -435,6 +462,17 @@ class BatchLifecycleTests(unittest.TestCase):
                 self.assertEqual(len(calls), 2)
                 expected = {"picard-jar": "java", "gatk": "gatk", "picard-cli": "picard"}[mode]
                 self.assertEqual({call["program"] for call in calls}, {expected})
+
+    def test_dual_driver_protects_existing_run_before_sanitization(self):
+        self.out.mkdir()
+        clean = self.out / "markers_hg38.clean.vcf.gz"
+        clean.write_bytes(b"keep")
+        result = subprocess.run(self.dual_command("picard-jar", self.out), cwd=self.root,
+                                env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("new or empty", result.stderr)
+        self.assertEqual(clean.read_bytes(), b"keep")
+        self.assertFalse(self.calls.exists())
 
     def dual_command(self, mode, out):
         markers = self.root / "markers.vcf.gz"
