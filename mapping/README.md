@@ -74,6 +74,12 @@ performed, if available with:
 - [htslib](https://github.com/samtools/htslib) For compressing and indexing genomic data.
 - [samtools](https://github.com/samtools/samtools) For processing & indexing Sequence Alignment Maps.
 
+Java tool downloads are script-local side effects: `revert-bam.sh` can download
+Picard 2.27.1 and GATK 4.6.2.0 into the caller's working directory, and
+`BQSR.sh` can download GATK 4.1.3.0 there. These are not annotation-backend
+installers. See [SETUP.md](../SETUP.md) for persistent installation, backend
+selection, and output-location guidance.
+
 This began as an example of how to run RevertSam. It still mostly is an 
 example of how to run RevertSam.
 

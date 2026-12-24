@@ -1,5 +1,11 @@
 ## util - Random utilities
 
+### build_env.sh
+
+Builds the native tools and optional haplotypers; it does not install Picard or
+GATK. See [SETUP.md](../SETUP.md) for explicit Java backend provisioning and
+persistent storage guidance.
+
 ### eager_repair_bam.py - repair EAGER/AdapterRemoval prefixed BAMs, optional pseudo-pairing for merged reads
 
 ### is_stats.py - summarize insert-size distribution from `samtools stats`

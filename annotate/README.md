@@ -327,7 +327,8 @@ fallback. The batch records selected backend paths/options in its manifest. JVM 
 consistently without shell eval/globbing, including dictionary creation. An explicit empty `--java-opts` adds
 no options. GATK mode refuses space-containing JVM values; direct jar mode preserves them. Picard CLI
 uses child-scoped `JAVA_TOOL_OPTIONS`; wrapper command-line flags can override those values.
-See [backend selection and limits](LIFTOVER.md#backend-selection), including tool-version provenance.
+See [backend selection and limits](LIFTOVER.md#backend-selection),
+[setup and persistent storage](../SETUP.md), and tool-version provenance.
 
 ### process_supervisor.py
 `prepare_y_refs.sh` and `run_y_dual_liftover_experiment.sh` use this shared supervisor before

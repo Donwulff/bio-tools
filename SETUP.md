@@ -1,0 +1,157 @@
+# Local setup: Java backends, resources, and persistent storage
+
+This is a reusable setup note, not a record of a sample run. Replace the path
+placeholders with your own locations. Do not commit active configuration files,
+tool downloads, reference indexes, or modern sample outputs.
+
+## What installs what
+
+| Entry point | Java backend behavior |
+|---|---|
+| `util/build_env.sh` | Builds the native bioinformatics tools and optional haplotypers. It has no Picard or GATK installation step. |
+| `annotate/` liftover drivers | Do not download or install a Java backend. `liftover_backend.py` only discovers or accepts an existing executable/jar and fails if none is usable. |
+| `mapping/revert-bam.sh` | If `picard.jar` is absent in the **current working directory**, downloads Picard 2.27.1 there. With the default `GATK_SPARK=4.6.2.0`, it can also download and unpack GATK 4.6.2.0 there when its launcher is absent. |
+| `mapping/BQSR.sh` | If `gatk-4.1.3.0` is absent in the current working directory, downloads and unpacks GATK 4.1.3.0 there. |
+
+The mapping downloads are relative to the caller's working directory, not to
+`/tmp` and not necessarily to the directory containing the script. They are not
+an annotation-backend installer. In particular, running `build_env.sh` does not
+explain how the annotation liftover tools obtain Picard or GATK.
+
+## Provision one annotation backend
+
+Choose one backend and pin it for reproducibility. The historical versions
+below are the versions visible in the current mapping scripts and session
+exports; they are not a claim that they are the newest releases or that every
+annotation workflow requires them.
+
+### Direct Picard jar
+
+Use a fresh, persistent tool directory rather than overwriting an existing
+installation:
+
+```sh
+TOOL_DIR=/path/to/persistent-tools
+PICARD_VERSION=2.27.1
+mkdir -p "$TOOL_DIR"
+wget -O "$TOOL_DIR/picard.jar" \
+  "https://github.com/broadinstitute/picard/releases/download/${PICARD_VERSION}/picard.jar"
+```
+
+Then configure direct jar mode, either on the command line or in a trusted
+local config:
+
+```sh
+PICARD_JAR=/path/to/persistent-tools/picard.jar
+LIFTOVER_BACKEND=picard-jar
+```
+
+Java must be on `PATH` and must be a version supported by the selected Picard
+release. The old mapping-script comment saying Java 1.8+ is not a universal
+version pin. The session used Picard 2.27.1 with OpenJDK 21; record the actual
+`java -version` and jar hash alongside a run rather than assuming compatibility
+from the old comment.
+
+A selection-only check is available, but it does not perform a conversion:
+
+```sh
+python3 annotate/liftover_backend.py \
+  --backend picard-jar --picard-jar /path/to/persistent-tools/picard.jar \
+  --describe
+```
+
+### GATK
+
+The GATK release used by the default mapping workflow can be unpacked into a
+persistent tool directory in the same way:
+
+```sh
+TOOL_DIR=/path/to/persistent-tools
+GATK_VERSION=4.6.2.0
+wget -O "$TOOL_DIR/gatk-${GATK_VERSION}.zip" \
+  "https://github.com/broadinstitute/gatk/releases/download/${GATK_VERSION}/gatk-${GATK_VERSION}.zip"
+unzip -q "$TOOL_DIR/gatk-${GATK_VERSION}.zip" -d "$TOOL_DIR"
+export PATH="$TOOL_DIR/gatk-${GATK_VERSION}:$PATH"
+```
+
+Select it explicitly with `LIFTOVER_BACKEND=gatk` or `--backend gatk`. Use the
+Java version required by that exact GATK release. A Picard CLI installation is
+also supported: put its `picard` wrapper on `PATH` and select
+`LIFTOVER_BACKEND=picard-cli`.
+
+Do not install all three merely to make `auto` work. In `auto` mode the order is
+an explicitly supplied jar, GATK on `PATH`, a repository-local jar, then the
+Picard wrapper. A missing or failing backend does not trigger a download or a
+fallback. The repository jar search is limited to `mapping/tst/picard.jar`,
+`util/bin/picard.jar`, and `mapping/picard.jar`; an external `PICARD_JAR` is
+usually clearer when files have been moved to a mirror.
+
+## Keep final outputs off scratch filesystems
+
+Individual annotation tools use different temporary-directory mechanisms.
+Some legacy tools use `mktemp`/`tempfile` scratch directories, while the current
+batch liftover stages beside its requested output directory. Neither kind of
+scratch directory is a durable results archive. `/tmp` can be tmpfs and can be
+cleared on reboot.
+
+| Tool | Scratch behavior | Where final output must go |
+|---|---|---|
+| `run_iceman_y_compare.sh` | Defaults to `/tmp/iceman_y_compare_YYYYmmdd_HHMMSS` | Pass `--out-dir /path/to/persistent-analysis/run` |
+| `y_haplo_from_vcf.sh` | Uses `mktemp -d` for normalized input and intermediates; cleans it unless `--keep-tmp` | Use a persistent prefix with `-o` |
+| `y_genotype_batch.sh` | Uses and removes a `mktemp -d` scratch directory | The required second positional `OUTDIR` must be persistent |
+| Python marker/pileup tools | May use `TemporaryDirectory` for indexes or extracted reads | Use the explicit output prefix/path |
+| `liftover_to_hg38_batch.sh` | Stages beside `--out-dir`, not in a per-run `/tmp` directory | Choose a new, empty persistent `--out-dir` |
+
+For modern/private data, use a private analysis directory outside the repository
+and keep final VCFs, tables, manifests, provenance companions, and logs there.
+`TMP` in the mapping scripts controls Java temporary files; it is not a contract
+that every annotation scratch directory is relocated or retained. `--keep-tmp`
+only preserves scratch until the operating system or a later cleanup removes it.
+
+## Configure moved or mirrored resources explicitly
+
+The liftover tools do not recursively search `/mnt/mirrored`, the home
+directory, or arbitrary subdirectories. A moved reference, marker, chain, or
+backend is not discovered merely because it exists somewhere below a mirror.
+Configure the exact roots or pass explicit paths.
+
+For example, a mirrored layout can be represented like this (substitute your
+actual paths):
+
+```sh
+# Trusted <private_analysis_dir>/bio-tools.cfg; keep this file external.
+Y_RESOURCES_DIR=/path/to/mirror/private-analysis/resources
+BIO_TOOLS_INDEX_DIR=/path/to/mirror/index-2026
+PICARD_JAR=/path/to/persistent-tools/picard.jar
+LIFTOVER_BACKEND=picard-jar
+```
+
+Here `Y_RESOURCES_DIR` is the directory containing marker files directly, with
+`chains/` and `ref/` below it. `BIO_TOOLS_INDEX_DIR` is a root containing the
+reference FASTAs and their sidecars. On this machine, `/mnt/mirrored` is an
+example of such a mirror, but it is not a repository-wide default.
+
+The shared loader reads `${BIO_TOOLS_CFG:-./bio-tools.cfg}` as **trusted,
+executable POSIX shell code**. CLI options override config assignments, config
+assignments override inherited values of the same variable, and relative paths
+remain relative to the analysis working directory, not the config file's
+directory. Keep the active config out of git. See
+[LIFTOVER.md](annotate/LIFTOVER.md#resource-configuration) for reference
+precedence and validation limits.
+
+Final outputs should likewise be explicit, for example under
+`/path/to/mirror/private-analysis/runs/<run_name>`, rather than left in a
+per-tool temporary directory.
+
+## Why the session exports are not the setup documentation
+
+`codex-session*.md` files are ignored historical exports and can contain private
+paths, sample identifiers, and sample-specific commands. They are useful for
+reconstructing what was actually run, but they are not canonical setup
+documentation and should not be copied wholesale into git. The download URLs
+above come from the current mapping scripts; no sample data is needed to use
+them.
+
+No download, installation, or real Picard/GATK conversion is performed by this
+documentation note. Selection checks and synthetic tests do not establish real
+backend conversion or biological correctness.

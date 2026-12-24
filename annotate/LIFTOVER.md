@@ -88,7 +88,8 @@ to the analysis working directory, not to the directory containing the config fi
 entry point uses this same shell loader and imports its environment without printing its contents.
 Config code runs before VCF preflight and is outside the batch transaction guarantees.
 
-Example local config (keep private paths/configs external):
+For backend provisioning and a persistent mirrored-layout example, see
+[SETUP.md](../SETUP.md). Example local config (keep private paths/configs external):
 
 ```sh
 Y_RESOURCES_DIR=/path/to/analysis-resources
