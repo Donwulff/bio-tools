@@ -1,6 +1,6 @@
 # TODO
 
-Status updated 2026-12-11. See [SITUATION.md](SITUATION.md) for research/PR status and unresolved
+Status updated 2026-12-24. See [SITUATION.md](SITUATION.md) for research/PR status and unresolved
 registered work. Items below concern reusable tooling; they are not authorization to change
 registered thresholds or rerun sample analyses.
 
@@ -28,7 +28,9 @@ registered thresholds or rerun sample analyses.
    appends to status tables and matrix/expected reports, without changing calls/scores.
    Source-side reject evidence for exact ordinary-VCF records implemented with driver companions;
    missing table IDs are not rejected loci. Remaining: trusted coordinate/allele crosswalks
-   and real-backend validation. See [reject checks](annotate/LIFTOVER.md#source-record-reject-evidence).
+   and broader production/allele validation. Synthetic identity-chain ordinary-VCF smoke tests
+   with real Picard 2.27.1 and GATK 4.6.2.0 passed on 2026-12-24; backend-created tabix indexes
+   are rebuilt. See [reject checks](annotate/LIFTOVER.md#source-record-reject-evidence).
    Versioned source/table bindings, exact selected/expected panel hashes and report byte hashes are
    now shared with the resolver (synthetic-tested). V1/V2 bindings remain verifiable; tables without
    companions remain explicitly unverified and old tables do not acquire invented AD.

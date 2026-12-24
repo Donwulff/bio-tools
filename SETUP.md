@@ -152,6 +152,8 @@ documentation and should not be copied wholesale into git. The download URLs
 above come from the current mapping scripts; no sample data is needed to use
 them.
 
-No download, installation, or real Picard/GATK conversion is performed by this
-documentation note. Selection checks and synthetic tests do not establish real
-backend conversion or biological correctness.
+This note does not perform installation or conversion. A separate synthetic
+identity-chain smoke test is recorded in
+[RUNLOG.md](RUNLOG.md#2026-12-24---real-backend-smoke-test-and-index-regression);
+it does not establish production conversion, biological correctness, or gVCF
+block support.

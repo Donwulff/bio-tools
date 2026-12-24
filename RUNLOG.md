@@ -2051,3 +2051,47 @@ Trusted cross-assembly mapping and gVCF block conversion remain separate work.
 
 Final coverage: 317 unit tests (including 21 reject and 40 batch/lifecycle tests)
 and 40 local-tree checks passed. ShellCheck and whitespace checks passed.
+
+## 2026-12-24 - Real backend smoke test and index regression
+
+Located existing mirrored tools without downloading or moving them. The Picard
+jar was `/mnt/mirrored/iceman-tst/picard.jar` (17,417,423 bytes, SHA-256
+`87e94cebeeeaaa19dd2a5ab2d76b9ac51b007fbe5926294f9bb83b6811513152`); the GATK
+launcher was `/mnt/mirrored/iceman-tst/gatk-4.6.2.0/gatk`. Both selection-only
+checks passed. Direct Picard 2.27.1 and GATK 4.6.2.0 `LiftoverVcf` runs on a
+synthetic 64-base chrY reference, identity chain, and one ordinary VCF record
+with sample label `SYNTHETIC` each exited 0, lifted 1/1 records, and wrote zero
+rejects. The logs identified OpenJDK 25.0.5.1.
+
+The first end-to-end batch run exposed a driver integration bug: Picard had
+already created a `.tbi` beside its BGZF output, so the driver's subsequent
+`tabix -p vcf` failed with "the index file exists". The conversion itself had
+succeeded. `annotate/liftover_to_hg38_batch.py` now uses `tabix -f -p vcf` for
+lifted, rejected, and primary-subset outputs, ensuring a fresh index in the
+private staging directory. The new
+`test_backend_precreated_indexes_are_rebuilt` regression failed before the
+change and passed afterward.
+
+After the fix, the actual batch entry point completed with both real backends
+and `--primary-only`. Each manifest had status `complete`, backend-specific
+validated input status, `lifted_records=1`, `rejected_records=0`, and
+`primary_records=1`; lifted, reject, and primary indexes were all present.
+The final invocations used the current long-option backend interface, for
+example:
+
+```bash
+sh annotate/liftover_to_hg38_batch.sh \
+  --chain-hs1-to-hg38 <identity.chain> --ref-hg38 <reference.fa> \
+  --picard-jar /mnt/mirrored/iceman-tst/picard.jar \
+  --backend picard-jar --java-opts=-Xmx1g \
+  --out-dir <new-output-directory> --primary-only --sample <input.vcf>
+```
+
+The GATK run used the same arguments with
+`PATH=/mnt/mirrored/iceman-tst/gatk-4.6.2.0:$PATH`, `--backend gatk`, and no
+jar argument. Full validation was `sh annotate/run_tests.sh`: **318 unit tests
+and 40 local-tree checks passed**. `git diff --check` also passed. Scratch
+outputs were removed. No private sample input, production reference/chain
+conversion, cross-assembly allele validation, or gVCF block conversion was
+performed; these results do not establish biological accuracy or block-liftover
+support.

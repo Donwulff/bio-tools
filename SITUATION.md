@@ -8,8 +8,9 @@ excluded.
 
 ## Compact Handoff
 
-Updated **2026-12-11** for the local checkpoint and reusable-tooling follow-up. The remote inventory below
-retains its 2026-10-28 date; remote status was not rechecked as part of committing local work.
+Updated **2026-12-24** for the local checkpoint, reusable-tooling follow-up, and synthetic
+real-backend smoke test. The remote inventory below retains its 2026-10-28 date; remote status
+was not rechecked as part of committing local work.
 
 - The documentation reconciliation, reviewed Work research snapshots and marker-resolver
   corrections are preserved in local commits. No push or remote PR merge was performed.
@@ -26,7 +27,11 @@ retains its 2026-10-28 date; remote status was not rechecked as part of committi
 - GATK/Picard selection and JVM/tool argument building now share one backend implementation.
   Batch/dual-Y dictionaries use the selected liftover backend; staging uses the same policy on
   demand. Synthetic backend/lifecycle tests cover all three execution modes and batch cancellation.
-  Real Picard/GATK conversion was not run; scientific results and gVCF limitations are unchanged.
+  A separate 2026-12-24 synthetic identity-chain ordinary-VCF smoke test ran real Picard 2.27.1
+  and GATK 4.6.2.0 directly and through the batch driver; the batch runs included primary subsets.
+  It exposed and fixed failure to rebuild backend-created tabix indexes. Final validation: 318
+  unit tests and 40 tree checks. This is not production sample conversion, cross-assembly allele
+  validation, or gVCF block validation. See [the smoke-test ledger](RUNLOG.md#2026-12-24---real-backend-smoke-test-and-index-regression).
 - Standalone reference preparation and dual-Y execution now share process supervision before
   config/tools. PID-targeted INT/TERM/HUP requests stop their working groups, with bounded cleanup
   and nested-driver ownership. Synthetic tests exercise all three backends; no sample analysis
@@ -54,7 +59,8 @@ retains its 2026-10-28 date; remote status was not rechecked as part of committi
   and [AD export](RUNLOG.md#2026-10-29---allele-depth-export).
 - Both drivers now bind [source-side reject evidence](annotate/LIFTOVER.md#source-record-reject-evidence)
   to ordinary VCF conversions. Comparator annotations are optional and do not infer missing
-  target identities. Next: trusted coordinate/allele crosswalks and real-backend checks.
+  target identities. Next: trusted coordinate/allele crosswalks and broader real-backend validation
+  beyond the synthetic identity-chain smoke test.
   Full gVCF block liftover is separate
   and is **not** repaired by the native-query correction.
 - Research decisions remain in the open-work table below. Do not relaunch experiments, change
