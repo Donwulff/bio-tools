@@ -96,6 +96,9 @@ if mode in ("all_rejected", "bad_reject"):
         rows = [r.replace("\tPASS\t", "\tNoTarget\t") for r in rows]
 with pysam.BGZFile(str(reject), "w") as handle:
     handle.write((header + ("".join(rows) if mode in ("all_rejected", "bad_reject") else "")).encode())
+if mode == "preindexed":
+    pysam.tabix_index(str(out), preset="vcf", force=True)
+    pysam.tabix_index(str(reject), preset="vcf", force=True)
 if mode == "mutate_input":
     with source.open("a") as handle:
         handle.write("\n")
@@ -248,6 +251,14 @@ class BatchLifecycleTests(unittest.TestCase):
             self.assertEqual(row["primary_records"], "NA")
             self.assertTrue(Path(row["lifted_vcf"]).is_file())
             self.assertTrue(Path(row["lifted_vcf"] + ".tbi").is_file())
+
+    def test_backend_precreated_indexes_are_rebuilt(self):
+        result = self.run_batch(mode="preindexed")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads((self.out / "manifest.json").read_text())["status"], "complete")
+        stem = batch.output_stem(self.sample)
+        self.assertTrue((self.out / f"{stem}.hg38.vcf.gz.tbi").is_file())
+        self.assertTrue((self.out / f"{stem}.hg38.reject.vcf.gz.tbi").is_file())
 
     def test_existing_empty_directory_supported(self):
         self.out.mkdir()

@@ -192,7 +192,7 @@ def execute(args):
                 lambda argv, updates: run_command(argv, log, updates), source_info=plan)
             plan["reject_provenance"] = sidecar(rejected).name
             for path in (lifted, rejected):
-                run_command(["tabix", "-p", "vcf", str(path)], log)
+                run_command(["tabix", "-f", "-p", "vcf", str(path)], log)
             n_lifted = validate_output(lifted, plan["samples"], accepted)
             n_rejected = validate_output(rejected, plan["samples"], rejects)
             n_primary = None
@@ -200,7 +200,7 @@ def execute(args):
                 primary = stage / plan["primary_vcf"]
                 run_command(["bcftools", "view", "-r", ",".join(PRIMARY_CONTIGS),
                              "-Oz", "-o", str(primary), str(lifted)], log)
-                run_command(["tabix", "-p", "vcf", str(primary)], log)
+                run_command(["tabix", "-f", "-p", "vcf", str(primary)], log)
                 n_primary = validate_output(primary, plan["samples"])
                 if n_primary > n_lifted:
                     raise BatchError(f"primary subset count exceeds lifted count: {primary}")
