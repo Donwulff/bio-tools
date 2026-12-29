@@ -63,6 +63,37 @@ class ChainTest(unittest.TestCase):
                 self.hits(bad)
 
 
+class DriverModeTest(unittest.TestCase):
+    def test_requires_an_unambiguous_ranking_mode_before_resource_setup(self):
+        verified = ["--verified-panel", "ids"]
+        raw = ["--allow-unaudited-rankings"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ids").write_text("M1\n")
+            (root / "empty").touch()
+            env = os.environ.copy()
+            env.pop("BIO_TOOLS_CFG", None)
+            cmd = ["sh", HERE / "run_y_dual_liftover_experiment.sh", "--out-dir", "result",
+                   "--sample-vcf-hs1", "sample.vcf", "--chain-hg38-to-hs1", "forward",
+                   "--chain-hs1-to-hg38", "reverse"]
+            for args, reason in [
+                ([], "specify --verified-panel"),
+                (["--markers-gff3-hg38", "sites.gff3"], "specify --verified-panel"),
+                ([*verified, *raw], "cannot include"),
+                ([*raw, *verified], "cannot include"),
+                ([*verified, "--markers-gff3-hg38", "sites.gff3"], "cannot include"),
+                ([*verified, *verified], "only once"),
+                (["--verified-panel"], "nonempty ID file"),
+                (["--verified-panel", "empty"], "nonempty ID file"),
+            ]:
+                with self.subTest(args=args):
+                    run = subprocess.run([*cmd, *args], cwd=root, env=env, text=True,
+                                         capture_output=True, timeout=10)
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertIn(reason, run.stderr)
+                    self.assertFalse((root / "result").exists())
+
+
 @unittest.skipUnless(pysam, "indexed FASTA needs pysam")
 class CrosswalkTest(unittest.TestCase):
     def setUp(self):
@@ -252,11 +283,13 @@ class CrosswalkTest(unittest.TestCase):
                "--chain-hs1-to-hg38", "identity", "--sample-vcf-hs1", "sample.vcf",
                "--sample-gvcf-hs1", "blocks.vcf", "--markers-hg38", "sites.vcf.gz",
                "--min-gq", "20", "--min-dp", "3"]
-        for name, options in (("matched run", ["--verified-panel", "ids"]), ("raw", []),
-                              ("manual", ["--clade-prefix", "I1"])):
+        raw = ["--allow-unaudited-rankings"]
+        for name, options in (("matched run", ["--verified-panel", "ids"]), ("raw", raw),
+                              ("manual", [*raw, "--clade-prefix", "I1"])):
             result = subprocess.run([*cmd, *options, "--out-dir", name], env=env, cwd=self.root,
                                     capture_output=True, text=True, timeout=40)
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual("rankings use unaudited catalogues" in result.stderr, name != "matched run")
             with (self.root / name / "summary.tsv").open() as f:
                 metrics = {(r["branch"], r["metric"]): r["value"]
                            for r in csv.DictReader(f, delimiter="\t")}
@@ -292,6 +325,17 @@ class CrosswalkTest(unittest.TestCase):
         with (out / "verified-comparison.pairwise.tsv").open() as handle:
             pair = next(csv.DictReader(handle, delimiter="\t"))
         self.assertEqual((pair["callable_both"], pair["callable_unique_locus_pairs"]), ("2", "1"))
+
+        # A failed audit must never retry the original catalogues for ranking.
+        self.ids.write_text("DROP\n")
+        failed = self.root / "no match"
+        result = subprocess.run([*cmd, "--verified-panel", "ids", "--out-dir", failed],
+                                env=env, cwd=self.root, capture_output=True, text=True, timeout=40)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no eligible markers", result.stderr)
+        self.assertIn("DROP", (failed / "requested.crosswalk.tsv").read_text())
+        for pattern in ("*.paths.tsv", "*.clades.tsv", "top_paths.tsv", "summary.tsv"):
+            self.assertFalse(list(failed.glob(pattern)), pattern)
 
     def test_reciprocal_swaps_aliases_and_reverse_strand(self):
         rows = self.build()

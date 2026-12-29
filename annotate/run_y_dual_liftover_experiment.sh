@@ -19,7 +19,7 @@ Usage:
     --chain-hs1-to-hg38 hs1ToHg38.chain.gz \
     [--auto-clade] [--no-auto-clade] [--clade-prefix PREFIX] \
     [--markers-hg38 snps_hg38.vcf.gz] \
-    [--verified-panel IDS.txt] \
+    (--verified-panel IDS.txt | --allow-unaudited-rankings) \
     [--markers-gff3-hg38 snps_hg38.gff3] \
     [--allow-extended-ref] \
     [--picard-jar picard.jar] \
@@ -35,9 +35,13 @@ Purpose:
   3) (if available) rank hg38-lifted sample against hg38 marker GFF3 for YFull-style terminal labels
   4) rank candidate paths (auto top-level clade by default)
 
+Ranking (choose exactly one):
   --verified-panel requests reciprocal chrY SNP checks, reverse-strand AA
   correction on eligible markers, and comparison/ranking on the matched
   panel only. This includes verified complements and skips GFF3.
+  --allow-unaudited-rankings explicitly uses the original catalogues for
+  exploration, including optional GFF3. These rankings can include markers
+  that fail cross-assembly verification.
 
 Defaults:
   out-dir defaults to ./experiments/y_dual_liftover_<timestamp>
@@ -71,6 +75,7 @@ MARKERS_HG38="${YMARKERS_OUT:-}"
 MARKERS_GFF3_HG38="${YMARKERS_GFF3_OUT:-}"
 EXPLICIT_GFF3=0
 VERIFIED_PANEL=""
+ALLOW_UNAUDITED=0
 PICARD_JAR="${PICARD_JAR:-}"
 LIFTOVER_BACKEND="${LIFTOVER_BACKEND:-auto}"
 OUT_DIR=""
@@ -96,8 +101,10 @@ while [ $# -gt 0 ]; do
     --markers-hg38) MARKERS_HG38="$2"; shift 2 ;;
     --markers-gff3-hg38) MARKERS_GFF3_HG38="$2"; EXPLICIT_GFF3=1; shift 2 ;;
     --verified-panel)
-      [ -s "$2" ] && [ -f "$2" ] || { echo "ERROR: --verified-panel requires a nonempty ID file" >&2; exit 1; }
+      [ -z "$VERIFIED_PANEL" ] || { echo "ERROR: specify --verified-panel only once" >&2; exit 1; }
+      [ -f "${2-}" ] && [ -s "$2" ] || { echo "ERROR: --verified-panel requires a nonempty ID file" >&2; exit 1; }
       VERIFIED_PANEL="$2"; shift 2 ;;
+    --allow-unaudited-rankings) ALLOW_UNAUDITED=1; shift ;;
     --allow-extended-ref) ALLOW_EXTENDED_REF=1; shift ;;
     --picard-jar) PICARD_JAR="$2"; shift 2 ;;
     --backend) LIFTOVER_BACKEND="$2"; shift 2 ;;
@@ -110,16 +117,21 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if [ -n "$VERIFIED_PANEL" ] && [ "$EXPLICIT_GFF3" -eq 1 ]; then
-  echo "ERROR: --verified-panel cannot include --markers-gff3-hg38" >&2
-  exit 1
-fi
-
 for threshold in "$MIN_GQ" "$MIN_DP"; do
   case "$threshold" in
     *[!0-9]*) echo "ERROR: --min-gq and --min-dp must be nonnegative integers" >&2; exit 1 ;;
   esac
 done
+
+if [ -n "$VERIFIED_PANEL" ]; then
+  if [ "$ALLOW_UNAUDITED" -eq 1 ] || [ "$EXPLICIT_GFF3" -eq 1 ]; then
+    echo "ERROR: --verified-panel cannot include --allow-unaudited-rankings or --markers-gff3-hg38" >&2
+    exit 1
+  fi
+elif [ "$ALLOW_UNAUDITED" -ne 1 ]; then
+  echo "ERROR: specify --verified-panel IDS for cross-assembly rankings or --allow-unaudited-rankings for exploratory use" >&2
+  exit 1
+fi
 
 [ -n "$SAMPLE_VCF_HS1" ] || { echo "ERROR: --sample-vcf-hs1 is required" >&2; exit 1; }
 [ -n "$CHAIN_HG38_TO_HS1" ] || { echo "ERROR: --chain-hg38-to-hs1 is required" >&2; exit 1; }

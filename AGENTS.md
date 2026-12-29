@@ -119,7 +119,8 @@ In addition to this file:
 - Comparator IDs across assemblies need a verified crosswalk. Complement permission is not
   identity verification. Use `annotate/marker_crosswalk.py` for chrY VCF SNPs with both indexed
   references and chain directions, then `--key-mode id --crosswalk` and explicit `--assembly`
-  assignments. For matched rankings use dual-Y `--verified-panel`. Retain the full audit, original
+  assignments. Dual-Y requires `--verified-panel IDS` for matched rankings. Keep exploratory
+  `--allow-unaudited-rankings` explicit and never fall back to it. Retain the full audit, original
   marker conversion and rejects. Only a separate re-audited panel may correct a retained source
   AA on a reciprocal reverse SNP. Resolve fresh calls and keep nonreciprocal sites excluded.
   Callable agreement is not accuracy and alias counts are not molecules.

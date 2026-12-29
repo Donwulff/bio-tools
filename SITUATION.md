@@ -18,9 +18,11 @@ were not rerun or changed.
 | December 29 ranking review | Automatic selection now expands every clade from its own root. [Per-branch reports](annotate/README.md#reading-the-clade-report) distinguish candidate votes, callable rows and loci. See the [sensitivity results](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting) and [frozen backend versions](SETUP.md#frozen-comparison-baseline). |
 
 Use **`--verified-panel panel.ids`** for cross-assembly rankings. It selects and rechecks
-the catalogues before resolving calls and choosing a clade. Default runs still rank
-unaudited markers. A later comparison cannot change those rankings. Preserve the full
-conversion and rejects alongside both audits.
+the catalogues before resolving calls and choosing a clade. The [driver now requires
+an explicit mode](RUNLOG.md#2026-12-29---explicit-dual-y-ranking-mode). Earlier commands
+without a panel must add it or specify `--allow-unaudited-rankings` for exploration.
+A later comparison cannot change those rankings. Preserve the full conversion and
+rejects alongside both audits.
 
 ### Next work in order
 

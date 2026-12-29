@@ -410,14 +410,16 @@ The default GRCh38 staging name is now `hg38.fa`; use `--hg38-name` if another l
 Two-branch experiment driver for modern Y analysis:
 - branch A: liftover markers `hg38 -> hs1`, then call against native hs1 sample
 - branch B: liftover sample `hs1 -> hg38`, then call against hg38 markers
-- branch C (if GFF3 markers are available): rank hg38-lifted sample with hg38 marker GFF3 (`yfull_node` labels) for terminal-style naming
+- branch C (unaudited mode with GFF3 markers): rank hg38-lifted sample with hg38 marker GFF3 (`yfull_node` labels) for terminal-style naming
 - branch D: path ranking with auto top-level clade (default) or manual `--clade-prefix`
 - branch E: condensed `top_paths.tsv` summary (top positive-score rows per dataset)
 
 For cross-assembly rankings, pass [`--verified-panel panel.ids`](LIFTOVER.md#rank-a-matched-panel).
 This checks and selects both marker catalogues before resolution, automatic clade selection
 and ranking. It excludes GFF3 and keeps the original marker conversion and rejects.
-Without this option, `top_paths.tsv` still uses unaudited markers.
+Commands without a ranking mode now stop before conversion. For exploratory runs only,
+`--allow-unaudited-rankings` restores the previous behavior with the original catalogues.
+It cannot be combined with `--verified-panel`. A later audit cannot change `top_paths.tsv`.
 See the [clade report](#reading-the-clade-report) and
 [per-branch summary fields](LIFTOVER.md#rank-a-matched-panel) before comparing rankings.
 

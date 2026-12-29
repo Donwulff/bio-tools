@@ -499,6 +499,7 @@ class BatchLifecycleTests(unittest.TestCase):
         gff.write_text('##gff-version 3\nchrY\tpoint\tsnp\t2\t2\t.\t+\t.\t'
                        'ID=SYNTHETIC;allele_anc=C;allele_der=G;isogg_haplogroup=I1;yfull_node=I-SYNTHETIC\n')
         return ["sh", str(batch.SCRIPT_DIR / "run_y_dual_liftover_experiment.sh"),
+                "--allow-unaudited-rankings",
                 "--sample-vcf-hs1", str(self.sample), "--ref-hs1", str(self.ref), "--ref-hg38", str(self.ref),
                 "--chain-hg38-to-hs1", str(self.chain), "--chain-hs1-to-hg38", str(self.chain),
                 "--markers-hg38", str(markers), "--markers-gff3-hg38", str(gff),

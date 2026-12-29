@@ -40,7 +40,8 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
    not regenerated. Source/emitted-panel hashes and status companions are implemented. Remaining:
    independent reverse-strand controls beyond the forward-only Yleaf overlap, and
    matched-panel expected-path QC. Block-indel interpretation remains unsupported.
-10. Dual-Y `--verified-panel` filters before ranking. [Sensitivity tests](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
+10. Dual-Y requires an [explicit ranking mode](annotate/LIFTOVER.md#rank-a-matched-panel).
+    `--verified-panel` filters before ranking. [Sensitivity tests](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
     now cover swaps, complements, aliases and clade expansion. The summary records each
     selected clade. Evaluate alternative scoring and locus counts separately using the
     [handoff](SITUATION.md#next-work-in-order) and [frozen baseline](SETUP.md#frozen-comparison-baseline).

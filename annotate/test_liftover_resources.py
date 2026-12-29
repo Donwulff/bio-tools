@@ -225,6 +225,7 @@ class ResourceTests(unittest.TestCase):
         sample = self.cwd / "sample.vcf"
         sample.write_text("synthetic only")
         run = subprocess.run(["sh", str(HERE / "run_y_dual_liftover_experiment.sh"),
+                              "--allow-unaudited-rankings",
                               "--sample-vcf-hs1", str(sample), "--chain-hg38-to-hs1", str(chain),
                               "--chain-hs1-to-hg38", str(chain), "--ref-hs1", str(hs1),
                               "--ref-hg38", str(hg38), "--picard-jar", "missing.jar"],

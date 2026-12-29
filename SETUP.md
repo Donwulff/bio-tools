@@ -195,4 +195,5 @@ needs depend on the target reference even for a handful of markers. Both backend
 left reverse-strand ancestral alleles unchanged in those checks. Follow the
 [reciprocal crosswalk guide](annotate/LIFTOVER.md#reciprocal-chry-marker-crosswalks)
 before comparing across builds. For matched rankings, supply [`--verified-panel panel.ids`](annotate/LIFTOVER.md#rank-a-matched-panel)
-to the dual-Y driver. Its default rankings still use the unaudited catalogues.
+to the dual-Y driver. Omitting a ranking mode now stops before conversion.
+Use `--allow-unaudited-rankings` only for exploration with the original catalogues.

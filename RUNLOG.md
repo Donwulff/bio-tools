@@ -2368,3 +2368,37 @@ ranking. It cannot establish which scoring rule is more accurate.
 passed for the dual driver and suite runner with SC1091 excluded. The setup
 checksum/version commands and standalone report example ran successfully.
 No private samples, research outcomes or tree definitions were changed.
+
+## 2026-12-29 - Explicit dual-Y ranking mode
+
+At `33bc6d6`, omitting `--verified-panel` still allowed unaudited markers into
+automatic clade selection and rankings. Reproduced the effect with the synthetic
+identity backend. The unmapped DROP marker changed the winning clade from G to R.
+The separate comparator could not change those rankings.
+
+The [dual-Y driver](annotate/LIFTOVER.md#rank-a-matched-panel) now requires
+`--verified-panel IDS` or the explicit exploratory option
+`--allow-unaudited-rankings`. Existing verified commands need no change.
+Omitted and conflicting modes fail before resource lookup or conversion.
+A synthetic request containing only DROP retained the first audit and produced
+no paths, clade reports or summary. No scoring weights or marker rules changed.
+
+Repeated the [six-call check](#synthetic-dual-driver-checks) on the same public
+panel with the [frozen backends](SETUP.md#frozen-comparison-baseline).
+Omitting the mode with otherwise valid arguments produced no output directory.
+For each backend the matched run reproduced both audit TSVs, selected IDs,
+comparison matrix, both path tables, both clade reports, top paths and summary
+byte for byte against the preceding ranking review.
+
+In the explicit Picard exploratory run, the original accepted hs1 catalogue
+had 2,730 records and the clean hg38 catalogue had 2,799. C123454 was
+`other / unrecognized_allele` on hs1 and derived on lifted hg38. The matched
+run recovered derived on both. FTC39656 appeared in the original hs1 table
+and was excluded by the reciprocal audit. The exploratory run also discovered
+the full public `snps_hg38.gff3` (SHA-256
+`21dde0eefa9a1f877f77373e64fceca51cb11a5b20d44df86a16feb2dbcfcda5`)
+and resolved 3,074,448 GFF3 markers independently of the VCF subset.
+
+`sh annotate/run_tests.sh` passed 356 unit tests and 40 tree checks. Reran all
+29 crosswalk tests with the added empty-selection driver assertions. Shell syntax,
+ShellCheck and `git diff --check` passed. Only synthetic calls were used.

@@ -11,6 +11,7 @@ optional validation on informative male samples; it is not a prerequisite for ex
 `run_y_dual_liftover_experiment.sh` tests both coordinate directions: hg38 markers lifted to hs1
 against native calls, and sample variants lifted to hg38 against hg38 markers. Its optional sample
 gVCF is read on the native hs1 branch; that driver does **not** lift the sample gVCF to hg38.
+The dual driver requires an explicit [ranking mode](#rank-a-matched-panel).
 
 The shared implementation is `reference_utils.py` / `check_reference.py` for reference validation,
 `marker_schema.py` for allele interpretation, `lib_liftover.sh` for tool/sidecar preparation, plus
@@ -327,7 +328,7 @@ on its own. Use a fresh output prefix per check.
 
 For marker losses, a run with `--verified-panel` needs a **separate full-source resolution**.
 Its ranked hg38 table uses a subset and cannot authenticate the original conversion input.
-For a default run, use `CATALOGUE="$RUN/hg38_from_sample_lifted.marker_status.tsv"` and
+For an unaudited run, use `CATALOGUE="$RUN/hg38_from_sample_lifted.marker_status.tsv"` and
 skip the first command. Match the original thresholds if set.
 
 ```bash
@@ -399,14 +400,24 @@ Calls, reasons, ranks and agreement denominators are unchanged.
 
 Use one unique literal VCF ID per line in `panel.ids`. Blank lines and lines beginning
 with `#` are ignored. Choose a panel before inspecting calls. Keep the requested IDs
-and all exclusions with the final reports.
+and all exclusions with the final reports. For the [public regression](../RUNLOG.md#fixed-public-panel),
+use its `requested.ids` as `panel.ids` so excluded IDs remain in the denominator.
+The driver does not infer a panel from successful conversions or sample calls.
 
 ### Rank a matched panel
 
-For a fresh dual-Y run, pass **`--verified-panel`**. This option selects the matched
-catalogues before resolving any calls, choosing a clade or ranking. Without it the
-driver warns and ranks the original catalogues. Running a comparator afterwards
-does not change those rankings.
+For cross-assembly rankings, pass **`--verified-panel panel.ids`**. This selects the
+matched catalogues before resolving any calls, choosing a clade or ranking. If no
+markers qualify, the driver preserves the requested audit and stops before ranking.
+
+**Migration for earlier commands.** The dual driver now requires exactly one ranking
+mode. Omitting both flags or combining them stops the run before resource discovery
+or conversion. Existing verified commands work unchanged. To reproduce the earlier
+exploratory workflow with the full original catalogues, replace the panel option
+and its filename with `--allow-unaudited-rankings`. Only this mode permits GFF3.
+It can automatically include a full GFF3 catalogue even when the marker VCF is a subset.
+An excluded marker can change the selected clade in this mode. Running a comparator
+afterwards cannot repair the rankings. Rerun with a verified panel in a fresh directory.
 
 ```bash
 RUN="$ANALYSIS_DIR/dual-matched"
@@ -431,7 +442,7 @@ skips auto-discovered GFF3 and rejects explicit `--markers-gff3-hg38`.
 | `verified.crosswalk.tsv` and its JSON companion | Second audit on the emitted definitions. Its `derivation` record contains the original audit metadata and hashes, label source and exact list of corrected hs1 IDs. |
 | `verified-comparison.*` | Resolver bindings and selected definitions checked on both assemblies before ranking. Verified reverse complements are explicitly allowed. |
 | `hs1.clades.tsv`, `hg38.clades.tsv` | [Clade selection, candidate votes, callable rows and loci](README.md#reading-the-clade-report) for each branch. An unaudited run with GFF3 also writes `hg38_gff3.clades.tsv`. |
-| `hs1.paths.tsv`, `hg38.paths.tsv`, `top_paths.tsv`, `summary.tsv` | Ordinary-VCF rankings and counts use the selected panel. Check `ranking_panel` in the summary. Default runs say `unaudited`. Older summaries have no such field. |
+| `hs1.paths.tsv`, `hg38.paths.tsv`, `top_paths.tsv`, `summary.tsv` | Check `ranking_panel` in the summary. Matched runs say `verified.crosswalk.tsv`. Exploratory runs say `unaudited`. Treat a missing field in older summaries as unverified. |
 
 In `summary.tsv`, read **`selected_clade` for each ranked branch**. Automatic
 branches choose independently. In manual mode this is the requested prefix, even
@@ -471,7 +482,7 @@ reference names require `--allow-extended-ref`. Keep the ID list, audit and all 
 the external analysis directory. Choose fresh output names.
 
 ```bash
-# For the original tables from a default, unaudited run only.
+# For the original tables from an unaudited run only.
 HG38_PANEL="$RUN/markers_hg38.clean.vcf.gz"
 CROSSWALK="$ANALYSIS_DIR/panel.crosswalk.tsv"
 python3 "$REPO_ROOT/annotate/marker_crosswalk.py" \
