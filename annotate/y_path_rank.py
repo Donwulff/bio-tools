@@ -33,6 +33,11 @@ import ytree
 from marker_provenance import companion_path, protect_outputs
 
 
+DEAM_WEIGHT = 0.5
+NORMAL_WEIGHT = 1.0
+ANCESTRAL_WEIGHT = -1.0
+
+
 NOISE_PATTERNS = (
     "unknown",
     "not_listed",
@@ -151,6 +156,27 @@ def top_level_clade(token: str) -> str:
     return m.group(1)
 
 
+def row_candidates(row, prefix=""):
+    """Empty prefix expands each automatic label from its own top-level clade."""
+    labels = tokenize_labels(row[6], row[7], prefix)
+    if not labels:
+        return set()
+    candidates = set()
+    for label in labels:
+        root = prefix or top_level_clade(label)
+        if root:
+            candidates.update(hierarchical_prefixes(label, root))
+    synth = id_based_label(row[2], labels)
+    if synth:
+        candidates.add(synth)
+    return candidates
+
+
+def rank_key(label, score, derived, ancestral):
+    """Descending order for both clade selection and candidate ranking."""
+    return score, derived, -ancestral, label
+
+
 def candidate_style(token: str) -> str:
     t = token.rstrip("~*")
     if re.fullmatch(r"[A-T]", t):
@@ -187,19 +213,19 @@ def main() -> int:
     ap.add_argument(
         "--deam-derived-weight",
         type=float,
-        default=0.5,
+        default=DEAM_WEIGHT,
         help="weight for derived C>T / G>A markers (default: 0.5)",
     )
     ap.add_argument(
         "--normal-derived-weight",
         type=float,
-        default=1.0,
+        default=NORMAL_WEIGHT,
         help="weight for other derived markers (default: 1.0)",
     )
     ap.add_argument(
         "--ancestral-weight",
         type=float,
-        default=-1.0,
+        default=ANCESTRAL_WEIGHT,
         help="weight for ancestral markers at candidate labels (default: -1.0)",
     )
     ap.add_argument(
@@ -272,8 +298,6 @@ def main() -> int:
             ref = row[3]
             alt = row[4].split(",")[0]
             row_id = row[2]
-            hg = row[6]
-            isogg = row[7]
             gq = parse_int_field(row[9])
             dp = parse_int_field(row[10])
             status = row[12]
@@ -285,20 +309,7 @@ def main() -> int:
                 scorer.add(row_id, ytree.status_from_call(status),
                            transversion=not is_transition(ref, alt))
 
-            labels = tokenize_labels(hg, isogg, parse_prefix)
-            if not labels:
-                continue
-
-            cand_for_row: Set[str] = set()
-            for label in labels:
-                # Automatic selection has no preferred clade. Expand each
-                # label from its own root, just as in an explicit A-T run.
-                prefix = top_level_clade(label) if args.auto_clade else parse_prefix
-                if prefix:
-                    cand_for_row.update(hierarchical_prefixes(label, prefix))
-            synth = id_based_label(row_id, labels)
-            if synth:
-                cand_for_row.add(synth)
+            cand_for_row = row_candidates(row, parse_prefix)
             if not cand_for_row:
                 continue
 
@@ -361,7 +372,7 @@ def main() -> int:
             raise SystemExit("ERROR: could not infer top-level clade from input")
         effective_prefix = sorted(
             top_score.keys(),
-            key=lambda c: (top_score[c], top_derived[c], -top_ancestral[c], c),
+            key=lambda c: rank_key(c, top_score[c], top_derived[c], top_ancestral[c]),
             reverse=True,
         )[0]
         print(
@@ -373,7 +384,7 @@ def main() -> int:
     candidates_seen = {c for c in candidates_seen if c.startswith(effective_prefix)}
     ranked = sorted(
         candidates_seen,
-        key=lambda c: (score_total[c], derived_total[c], -ancestral_total[c], c),
+        key=lambda c: rank_key(c, score_total[c], derived_total[c], ancestral_total[c]),
         reverse=True,
     )
 

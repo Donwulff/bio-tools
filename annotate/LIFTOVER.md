@@ -467,6 +467,8 @@ The second TSV companion binds the two new VCFs and selected IDs. Its embedded
 Keep both audits. Individual companions do not indicate completion of the whole driver.
 Ranking weights are unchanged. In particular, the deamination heuristic uses REF to ALT,
 so REF/ALT swaps can still change weights even when marker statuses agree.
+Use the [fixed-call comparison](README.md#y_rank_sensitivitypy) to inspect the effects
+of equal derived weights and one vote per locus per clade without rerunning liftover.
 
 ### Audit existing catalogues
 

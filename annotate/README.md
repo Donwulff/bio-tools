@@ -235,6 +235,55 @@ output names and `--deam-derived-weight 1 --normal-derived-weight 1`. See the
 [controlled examples](../RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
 and `python3 annotate/test_y_path_rank.py`. The default weights are unchanged.
 
+### y_rank_sensitivity.py
+
+Compare four automatic rankings on each of two fixed status tables. Start from
+a completed [matched run](LIFTOVER.md#rank-a-matched-panel). Use a fresh output
+prefix outside the repository. No converter, resolver or tree placement is run.
+
+```sh
+python3 "$REPO_ROOT/annotate/y_rank_sensitivity.py" \
+  --hg38 "$RUN/hg38_from_sample_lifted.marker_status.tsv" \
+  --hs1 "$RUN/hs1_from_markers_lifted.marker_status.tsv" \
+  --crosswalk "$RUN/verified.crosswalk.tsv" --allow-reverse-complement \
+  --out-prefix "$ANALYSIS_DIR/sensitivity"
+```
+
+The second audit and resolver companions must match both complete tables. The
+tool checks marker source hashes, definitions, paired coordinates, HG/ISOGG
+labels and equal resolver settings. Reverse markers need explicit permission.
+Compare callability and discordance separately. Each build retains its own calls,
+including any missing or conflicting states across builds.
+
+| Choice | Effect |
+|---|---|
+| `candidate` | Each row votes once per distinct candidate for its top-level clade. Parent paths and synthetic ID labels count. Each candidate gets one contribution per supporting or conflicting row. |
+| `locus` | Each CHROM/POS votes at most once per top-level clade and once per distinct candidate within the clade. A site with labels in several clades can vote once in each. |
+| `default` | Derived C>T and G>A score 0.5 by marker REF/ALT. Other derived votes score 1. |
+| `equal` | Every derived vote scores 1. Both weight choices score ancestral votes at −1. Other states contribute zero. |
+
+Within a build, incompatible REF/ALT/AA definitions or opposing callable states
+at one position stop the comparison before reports are written. A missing or
+filtered alias never borrows another row's call. Counts do not use DP or AD.
+The tool leaves the production ranker and its reports unchanged.
+
+- **`*.summary.tsv`** gives the selected clade and first candidate for each combination.
+  Counts cover the whole input, including unlabelled callable loci. `voting_loci` counts
+  coordinates with a callable A–T label. `multi_clade_loci` counts those voting in
+  multiple clades. With no voting labels the winner fields are `.`.
+- **`*.scores.tsv`** ranks clades globally and candidates within each voting clade,
+  including losing clades and zero-vote candidates. Deltas subtract that build's
+  `candidate/default` baseline. Negative `rank_delta` means a move toward first place.
+  `score_tie_size` counts labels sharing a score including the label itself.
+  `evidence_tie_size` also requires the same derived and ancestral vote counts.
+  Values above one here mean lexical order broke the remaining tie.
+- **`*.provenance.json`** records settings, weights, pairwise call counts and input,
+  companion and output fingerprints. Keep these files private for modern data.
+
+See the [fixed-call experiments](../RUNLOG.md#2026-12-29---fixed-call-scoring-comparison)
+before interpreting changes. The experiments measure sensitivity and provide no
+independent placement truth.
+
 ### ytree.py
 Loader, validator and scorer for the local Y tree in `markers/tree_local.tsv` — the one
 machine-readable statement of which node sits above which. Marker lists and coordinate

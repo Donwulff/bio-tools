@@ -243,6 +243,55 @@ class CrosswalkTest(unittest.TestCase):
         self.resolve("hg38", "a", matched=True)
         self.resolve("hs1", "b", matched=True)
 
+    def sensitivity(self, prefix="trial", ok=False, allow=True):
+        return self.run_tool("y_rank_sensitivity", "--hg38", "a.marker_status.tsv",
+                             "--hs1", "b.marker_status.tsv", "--crosswalk", self.table,
+                             "--out-prefix", prefix,
+                             *(["--allow-reverse-complement"] if allow else []), ok=ok)
+
+    def test_sensitivity_checks_matched_inputs_and_counts_aliases(self):
+        for i in (0, 1):
+            self.hg[i] = (*self.hg[i][:-1], "A;HG=R1")
+        self.prepare_with_panel()
+        self.assertIn("--allow-reverse-complement", self.sensitivity(allow=False))
+        self.sensitivity(ok=True)
+        with (self.root / "trial.summary.tsv").open() as f:
+            rows = {(r["assembly"], r["unit"], r["weights"]): r
+                    for r in csv.DictReader(f, delimiter="\t")}
+        self.assertEqual(len(rows), 8)
+        for build, weight in (("hg38", 1), ("hs1", 0.5)):
+            for unit, votes in (("candidate", 6), ("locus", 1)):
+                for policy, w in (("default", weight), ("equal", 1)):
+                    row = rows[build, unit, policy]
+                    self.assertEqual(row["selected_clade"], "R")
+                    self.assertEqual((row["callable_rows"], row["callable_loci"]), ("2", "1"))
+                    self.assertEqual(float(row["clade_score"]), votes * w)
+        meta = json.loads((self.root / "trial.provenance.json").read_text())
+        self.assertEqual(meta["pairwise"]["callable_unique_locus_pairs"], 1)
+        for kind in ("summary", "scores"):
+            self.assertEqual(meta["outputs"][kind]["sha256"],
+                             fingerprint(self.root / f"trial.{kind}.tsv")["sha256"])
+        self.assertIn("fresh", self.sensitivity())
+        self.assertIn("overwrite", self.sensitivity(prefix="a"))
+        self.resolve("hs1", "b", matched=False)
+        self.assertIn("marker source", self.sensitivity(prefix="wrong"))
+        self.assertFalse(list(self.root.glob("wrong.*")))
+
+    def test_sensitivity_rejects_first_audit_stale_table_and_unequal_settings(self):
+        self.prepare()
+        self.assertIn("second audit", self.sensitivity())
+        self.table = self.root / "again.tsv"
+        self.prepare_with_panel()
+        self.run_tool("y_haplo_from_markers", "-i", "sample.vcf", "--markers", "matched.hs1.vcf",
+                      "--min-dp", "5", "-o", "changed")
+        self.assertIn("identical resolver settings", self.run_tool(
+            "y_rank_sensitivity", "--hg38", "a.marker_status.tsv", "--hs1", "changed.marker_status.tsv",
+            "--crosswalk", self.table, "--allow-reverse-complement", "--out-prefix", "trial", ok=False))
+        with (self.root / "a.marker_status.tsv").open("a") as out:
+            out.write("\n")
+        self.assertIn("resolver provenance", self.sensitivity())
+        self.assertFalse(list(self.root.glob("trial.*")))
+
     @unittest.skipUnless(all(shutil.which(x) for x in ("bgzip", "tabix", "samtools", "bcftools")),
                          "requires bgzip, tabix, samtools and bcftools")
     def test_driver_filters_before_auto_clade_and_ranking_and_checks_native_blocks(self):

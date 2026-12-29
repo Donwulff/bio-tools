@@ -43,8 +43,9 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
 10. Dual-Y requires an [explicit ranking mode](annotate/LIFTOVER.md#rank-a-matched-panel).
     `--verified-panel` filters before ranking. [Sensitivity tests](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
     now cover swaps, complements, aliases and clade expansion. The summary records each
-    selected clade. Evaluate alternative scoring and locus counts separately using the
-    [handoff](SITUATION.md#next-work-in-order) and [frozen baseline](SETUP.md#frozen-comparison-baseline).
+    selected clade. [Four scoring rules](annotate/README.md#y_rank_sensitivitypy) were
+    compared on fixed calls. Next, follow the [independent validation plan](SITUATION.md#next-work-in-order)
+    and preserve the [frozen baseline](SETUP.md#frozen-comparison-baseline).
     Extend comparator freshness and schema checks to other drivers. Separate descriptive
     label/marker scores from topology-based placement. Do not present DP sums as supporting-molecule
     counts or tune scores on a known sample and report that as independent validation.

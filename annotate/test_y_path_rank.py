@@ -1,10 +1,13 @@
 """Sensitivity of heuristic label rankings to equivalent marker representations."""
 import csv
+import io
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+
+import y_rank_sensitivity as sensitivity
 
 
 HERE = Path(__file__).resolve().parent
@@ -122,6 +125,77 @@ class RankingTest(unittest.TestCase):
             self.assertIn("overwrite", run.stderr)
             self.assertIn("M1", (self.root / "input.tsv").read_text())
             self.assertFalse((self.root / "paths.tsv").exists())
+
+    def test_sensitivity_matches_ranker_for_both_weight_choices(self):
+        rows = [marker(1, "M1", "G1a"), marker(2, "M2", "R2", "C", "G"),
+                marker(2, "M3", "R2", "C", "G"), marker(3, "M4", "R", status="ancestral"),
+                marker(4, "M5", "G2", status="nocall"), marker(5, "M6", "R1", status="filtered")]
+        _, models = sensitivity.tally(rows)
+        candidate = models["candidate"]
+        for weight in (0.5, 1):
+            options = ("--auto-clade", "--deam-derived-weight", str(weight))
+            clades = self.report(rows, *options)
+            runs = list(sensitivity.ranking(candidate.clades, weight))
+            self.assertEqual(clades[runs[0].label]["selected"], "1")
+            for entry in runs:
+                self.assertEqual(float(clades[entry.label]["vote_score"]), entry.score)
+            paths = self.rank(rows, *options)
+            ranked = list(sensitivity.ranking(candidate.paths[runs[0].label], weight))
+            self.assertEqual(list(paths), [r.label for r in ranked])
+            self.assertEqual([float(r["score"]) for r in paths.values()], [r.score for r in ranked])
+
+
+class SensitivityTest(unittest.TestCase):
+    def test_locus_counts_shared_labels_once_and_does_not_transfer_calls(self):
+        rows = [marker(1, "M1", "G2"), marker(2, "M2", "unknown"),
+                marker(1, "M3", "G2", isogg="G2"), marker(1, "M4", "R1"),
+                marker(1, "M5", "G3", status="filtered"), marker(3, "M6", "R", status="nocall")]
+        for data in (rows, reversed(rows)):
+            counts, models = sensitivity.tally(data)
+            self.assertEqual(counts, {"callable_rows": 4, "callable_loci": 2,
+                                      "voting_loci": 1, "multi_clade_loci": 1})
+            self.assertEqual(models["candidate"].paths["G"]["G2"].derived, 2)
+            locus = models["locus"]
+            self.assertEqual(locus.clades["G"].derived, 1)
+            self.assertEqual(locus.clades["R"].derived, 1)
+            self.assertEqual(locus.paths["G"]["G2"].derived, 1)
+            self.assertEqual(locus.paths["G"]["G3"].derived, 0)
+            self.assertEqual(locus.paths["G"]["G-M5"].derived, 0)
+
+    def test_conflicting_calls_or_definitions_fail_even_for_unlabelled_aliases(self):
+        for other in (marker(1, "M2", "unknown", status="ancestral"),
+                      marker(1, "M2", "G", aa="T"),
+                      marker(1, "M2", "R", alt="A", status="nocall")):
+            with self.assertRaises(ValueError):
+                sensitivity.tally([marker(1, "M1", "G"), other])
+
+    def test_score_tie_can_be_resolved_by_counts_or_only_by_label(self):
+        votes = {"R": sensitivity.Votes(2, 1), "J": sensitivity.Votes(1),
+                 "I": sensitivity.Votes(1)}
+        ranked = list(sensitivity.ranking(votes, 1))
+        self.assertEqual([(r.label, r.score_tie_size, r.evidence_tie_size) for r in ranked],
+                         [("R", 3, 1), ("J", 3, 2), ("I", 3, 2)])
+
+    def reports(self, rows):
+        summary, scores = io.StringIO(), io.StringIO()
+        sensitivity.report("hs1", *sensitivity.tally(rows), csv.writer(summary), csv.writer(scores))
+        return (list(csv.DictReader(io.StringIO(s.getvalue()), fieldnames=fields))
+                for s, fields in ((summary, sensitivity.SUMMARY), (scores, sensitivity.SCORES)))
+
+    def test_deltas_compare_to_candidate_default_even_after_a_winner_change(self):
+        summary, scores = self.reports([marker(1, "M1", "G2"), marker(2, "M2", "R")])
+        self.assertEqual([r["selected_clade"] for r in summary], ["G", "G", "R", "R"])
+        self.assertEqual(summary[-1]["clade_evidence_tie_size"], "2")
+        changes = [(r["score_delta"], r["rank_delta"]) for r in scores
+                   if r["label"] == "R" and r["level"] == "clade"]
+        self.assertEqual(changes, [("0.000", "0"), ("1.000", "0"),
+                                   ("-0.500", "-1"), ("0.000", "-1")])
+
+    def test_no_voting_labels_reports_no_winner(self):
+        summary, scores = self.reports([marker(1, "M1", "unknown"), marker(2, "M2", "G", status="nocall")])
+        self.assertEqual(len(summary), 4)
+        self.assertTrue(all(r["selected_clade"] == "." and r["voting_loci"] == "0" for r in summary))
+        self.assertEqual(scores, [])
 
 
 if __name__ == "__main__":

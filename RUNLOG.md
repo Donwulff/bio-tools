@@ -2402,3 +2402,72 @@ and resolved 3,074,448 GFF3 markers independently of the VCF subset.
 `sh annotate/run_tests.sh` passed 356 unit tests and 40 tree checks. Reran all
 29 crosswalk tests with the added empty-selection driver assertions. Shell syntax,
 ShellCheck and `git diff --check` passed. Only synthetic calls were used.
+
+## 2026-12-29 - Fixed-call scoring comparison
+
+Ran the [four-way scoring comparison](annotate/README.md#y_rank_sensitivitypy)
+on saved matched resolver outputs. Inputs were the [six-call fixture](#synthetic-dual-driver-checks)
+from both [frozen backends](SETUP.md#frozen-comparison-baseline) and the
+[156-site alternating control](#external-caller-controls) resolved on the same
+2,709 verified definitions. Use the guide command with each matched directory.
+For the alternating control substitute its two full resolver tables and the
+corresponding second audit. No liftover, real sample analysis, weight change
+or placement update was needed.
+
+Each comparison held both tables fixed. Before scoring, reject inconsistent
+REF/ALT/AA definitions or opposing callable states at a coordinate within a
+build. Only callable rows contribute their own labels. In locus mode a coordinate
+votes once per represented top-level clade and once per distinct candidate.
+Report overlapping clades separately. The tests cover compatible aliases,
+conflicts, unlabelled calls, filtered aliases and missing evidence. The two
+public fixtures had no repeated callable coordinates or multi-clade voting loci,
+so their change of counting unit isolates the effect of multiple labels per site.
+
+### Winners and ties
+
+Each cell gives the selected clade, its score and the size of the first-place
+score tie including the winner. The alternating control matched between builds.
+
+| Unit | Derived weights | Six-call hg38 | Six-call hs1 | Alternating control |
+|---|---|---|---|---|
+| Candidate | Default | G 3 (1) | G 3 (1) | E 22.5 (1) |
+| Candidate | Equal | G 6 (1) | G 6 (1) | E 32 (1) |
+| Locus | Default | O 1 (1) | R 0.5 (3) | B 1 (1) |
+| Locus | Equal | R 1 (3) | R 1 (3) | R 2 (2) |
+
+In the six-call fixture, three loci voted. One G locus generated six candidates,
+one R locus four and one O locus two. Counting loci once exposed the MF653669
+REF/ALT swap. It gave O a higher score on hg38 under the default discount.
+With equal locus weights, G, O and R had identical evidence. Lexical order
+chose R on both builds. The agreement supplies no evidence for R over G or O.
+
+In the alternating control, 112 of 156 callable loci contributed labels across
+15 clades. E led under both candidate rules, with 53 derived and 21 ancestral
+votes from 18 loci. The same loci gave nine derived and nine ancestral votes
+under locus counting. With default locus weights, B won from one derived site.
+With equal locus weights, R and J both scored 2. R won the derived-vote
+tie-break (16 derived and 14 ancestral versus 7 and 5). Top candidates were
+E1b, E1b, B-Y150370 and R respectively, with score tie sizes 2, 2, 2 and 1.
+
+### Changes relative to the automatic baseline
+
+For the alternating control, equal weights alone changed nine clade scores
+and 13 clade ranks. Each locus rule changed 14 clade scores and 14 ranks.
+Within the 15 clades, changing the unit alone left all 2,652 candidate scores
+and ranks unchanged. Equal weights changed 74 scores and 1,950 ranks. Of the
+rank changes, 1,792 involved zero-vote labels displaced by other candidates.
+A change in rank need not imply a change in supporting evidence.
+
+All 12 checks against standalone `y_path_rank.py --auto-clade` matched clade
+scores, vote counts, selections and ordered candidates in the selected clade
+(three inputs × two builds × default or equal derived weights). Saved default
+clade and path files matched byte for byte. Picard and GATK inputs yielded
+identical summary and score TSVs for the six-call fixture.
+
+These deliberately mixed calls test the implementation and reveal sensitivity
+to weights, label depth and tie rules. They cannot select an accuracy winner.
+Keep the existing defaults until a separate independent benchmark is available.
+
+Validation passed 364 unit tests and 40 tree checks with `sh annotate/run_tests.sh`.
+The documented command reproduced the six-call summary and score files.
+Python compilation, local documentation links and `git diff --check` passed.
