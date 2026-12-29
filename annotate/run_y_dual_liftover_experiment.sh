@@ -48,7 +48,8 @@ Defaults:
   reference-based marker resolution requires pysam
 
 Output:
-  <out-dir>/summary.tsv and *.reject.vcf.gz.provenance.json (use a fresh directory)
+  <out-dir>/summary.tsv, *.clades.tsv, *.paths.tsv and *.reject.vcf.gz.provenance.json
+  Use a fresh directory. Check selected_clade separately for each ranked branch.
 EOF
 }
 
@@ -288,36 +289,22 @@ if [ -n "$VERIFIED_PANEL" ]; then
   python3 "$SCRIPT_DIR/compare_marker_status_sets.py" "$@"
 fi
 
-if [ "$AUTO_CLADE" -eq 1 ]; then
-  python3 "${SCRIPT_DIR}/y_path_rank.py" \
-    --input "${OUT_DIR}/hs1_from_markers_lifted.marker_status.tsv" \
-    --out "${OUT_DIR}/hs1.paths.tsv" \
-    --auto-clade
-  python3 "${SCRIPT_DIR}/y_path_rank.py" \
-    --input "${OUT_DIR}/hg38_from_sample_lifted.marker_status.tsv" \
-    --out "${OUT_DIR}/hg38.paths.tsv" \
-    --auto-clade
-  if [ -f "${OUT_DIR}/hg38_from_sample_lifted_gff3.marker_status.tsv" ]; then
-    python3 "${SCRIPT_DIR}/y_path_rank.py" \
-      --input "${OUT_DIR}/hg38_from_sample_lifted_gff3.marker_status.tsv" \
-      --out "${OUT_DIR}/hg38_gff3.paths.tsv" \
-      --auto-clade
+rank_branch() {
+  status_table=$1
+  dataset=$2
+  if [ "$AUTO_CLADE" -eq 1 ]; then
+    set -- --auto-clade
+  else
+    set -- --clade-prefix "$CLADE_PREFIX"
   fi
-else
-  python3 "${SCRIPT_DIR}/y_path_rank.py" \
-    --input "${OUT_DIR}/hs1_from_markers_lifted.marker_status.tsv" \
-    --out "${OUT_DIR}/hs1.paths.tsv" \
-    --clade-prefix "$CLADE_PREFIX"
-  python3 "${SCRIPT_DIR}/y_path_rank.py" \
-    --input "${OUT_DIR}/hg38_from_sample_lifted.marker_status.tsv" \
-    --out "${OUT_DIR}/hg38.paths.tsv" \
-    --clade-prefix "$CLADE_PREFIX"
-  if [ -f "${OUT_DIR}/hg38_from_sample_lifted_gff3.marker_status.tsv" ]; then
-    python3 "${SCRIPT_DIR}/y_path_rank.py" \
-      --input "${OUT_DIR}/hg38_from_sample_lifted_gff3.marker_status.tsv" \
-      --out "${OUT_DIR}/hg38_gff3.paths.tsv" \
-      --clade-prefix "$CLADE_PREFIX"
-  fi
+  python3 "${SCRIPT_DIR}/y_path_rank.py" --input "$OUT_DIR/$status_table.marker_status.tsv" \
+    --out "$OUT_DIR/$dataset.paths.tsv" --clade-report "$OUT_DIR/$dataset.clades.tsv" "$@"
+}
+
+rank_branch hs1_from_markers_lifted hs1
+rank_branch hg38_from_sample_lifted hg38
+if [ -f "$OUT_DIR/hg38_from_sample_lifted_gff3.marker_status.tsv" ]; then
+  rank_branch hg38_from_sample_lifted_gff3 hg38_gff3
 fi
 
 {
@@ -331,31 +318,33 @@ fi
   done
 } > "${OUT_DIR}/top_paths.tsv"
 
+summarize_branch() {
+  # Read the ranker's decision even for a manual prefix with no candidates.
+  awk -F '\t' -v b="$1" '
+    $2 == 1 {print b"\tselected_clade\t"$1; n++}
+    END {if (n != 1) exit 1}
+  ' "$OUT_DIR/$2.clades.tsv"
+  awk -v b="$1" '
+    /^  (total_markers|derived|ancestral|nocall|filtered|ambiguous|other|unknown):/ {
+      sub(/:$/, "", $1)
+      print b"\t"$1"\t"$2
+    }
+  ' "$OUT_DIR/$3.summary.txt"
+}
+
 {
   printf 'branch\tmetric\tvalue\n'
   printf 'global\tauto_clade\t%s\n' "${AUTO_CLADE}"
-  printf 'global\tclade_prefix\t%s\n' "${CLADE_PREFIX}"
+  printf 'global\tconfigured_clade_prefix\t%s\n' "${CLADE_PREFIX}"
   if [ -n "$VERIFIED_PANEL" ]; then
     printf 'global\tranking_panel\tverified.crosswalk.tsv\n'
   else
     printf 'global\tranking_panel\tunaudited\n'
   fi
-  awk '
-    BEGIN{b="hs1"} /^  derived:/{print b"\tderived\t"$2}
-    /^  ancestral:/{print b"\tancestral\t"$2}
-    /^  nocall:/{print b"\tnocall\t"$2}
-  ' "${OUT_DIR}/hs1_from_markers_lifted.summary.txt"
-  awk '
-    BEGIN{b="hg38_lifted_sample"} /^  derived:/{print b"\tderived\t"$2}
-    /^  ancestral:/{print b"\tancestral\t"$2}
-    /^  nocall:/{print b"\tnocall\t"$2}
-  ' "${OUT_DIR}/hg38_from_sample_lifted.summary.txt"
-  if [ -f "${OUT_DIR}/hg38_from_sample_lifted_gff3.summary.txt" ]; then
-    awk '
-      BEGIN{b="hg38_lifted_sample_gff3"} /^  derived:/{print b"\tderived\t"$2}
-      /^  ancestral:/{print b"\tancestral\t"$2}
-      /^  nocall:/{print b"\tnocall\t"$2}
-    ' "${OUT_DIR}/hg38_from_sample_lifted_gff3.summary.txt"
+  summarize_branch hs1 hs1 hs1_from_markers_lifted
+  summarize_branch hg38_lifted_sample hg38 hg38_from_sample_lifted
+  if [ -f "$OUT_DIR/hg38_gff3.clades.tsv" ]; then
+    summarize_branch hg38_lifted_sample_gff3 hg38_gff3 hg38_from_sample_lifted_gff3
   fi
 } > "${OUT_DIR}/summary.tsv"
 

@@ -224,7 +224,8 @@ class CrosswalkTest(unittest.TestCase):
         fake.chmod(0o755)
         env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ["PATH"],
                    TEST_CALLS=str(self.root / "calls"), TEST_SAMTOOLS=shutil.which("samtools"),
-                   TEST_MODE="success", YMARKERS_GFF3_OUT="unused.gff3", PICARD_JAVA_OPTS="")
+                   TEST_MODE="success", YMARKERS_GFF3_OUT="unused.gff3", PICARD_JAVA_OPTS="",
+                   YPATH_CLADE_PREFIX="J")
         env.pop("BIO_TOOLS_CFG", None)
         (self.root / "unused.gff3").write_text(
             "##gff-version 3\nchrY\ttest\tsnp\t2\t2\t.\t+\t.\tID=GFF;allele_anc=C;allele_der=G;yfull_node=G\n")
@@ -251,10 +252,25 @@ class CrosswalkTest(unittest.TestCase):
                "--chain-hs1-to-hg38", "identity", "--sample-vcf-hs1", "sample.vcf",
                "--sample-gvcf-hs1", "blocks.vcf", "--markers-hg38", "sites.vcf.gz",
                "--min-gq", "20", "--min-dp", "3"]
-        for name, options in (("matched run", ["--verified-panel", "ids"]), ("raw", [])):
+        for name, options in (("matched run", ["--verified-panel", "ids"]), ("raw", []),
+                              ("manual", ["--clade-prefix", "I1"])):
             result = subprocess.run([*cmd, *options, "--out-dir", name], env=env, cwd=self.root,
                                     capture_output=True, text=True, timeout=40)
             self.assertEqual(result.returncode, 0, result.stderr)
+            with (self.root / name / "summary.tsv").open() as f:
+                metrics = {(r["branch"], r["metric"]): r["value"]
+                           for r in csv.DictReader(f, delimiter="\t")}
+            selected = {"matched run": "G", "raw": "R", "manual": "I1"}[name]
+            self.assertEqual(metrics["global", "configured_clade_prefix"],
+                             "I1" if name == "manual" else "J")
+            for branch in ("hs1", "hg38_lifted_sample"):
+                self.assertEqual(metrics[branch, "selected_clade"], selected)
+                self.assertEqual(metrics[branch, "filtered"], "1")
+            if name == "matched run":
+                self.assertNotIn(("hg38_lifted_sample_gff3", "selected_clade"), metrics)
+            else:
+                self.assertEqual(metrics["hg38_lifted_sample_gff3", "selected_clade"],
+                                 "I1" if name == "manual" else "G")
         out = self.root / "matched run"
         self.assertIn("R1a2b3c4d5", (self.root / "raw/top_paths.tsv").read_text())
         self.assertTrue((self.root / "raw/hg38_gff3.paths.tsv").exists())

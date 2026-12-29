@@ -27,9 +27,10 @@ import csv
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, Iterable, Iterator, List, Set, Tuple
+from typing import List, Set
 
 import ytree
+from marker_provenance import companion_path, protect_outputs
 
 
 NOISE_PATTERNS = (
@@ -175,6 +176,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Rank clade paths from marker status rows.")
     ap.add_argument("--input", required=True, help="marker_status.tsv from y_haplo_from_markers.py")
     ap.add_argument("--out", required=True, help="output TSV")
+    ap.add_argument("--clade-report", type=Path,
+                    help="write selected prefix, callable rows/loci and automatic votes as TSV")
     ap.add_argument("--clade-prefix", default="G", help="target clade prefix (default: G)")
     ap.add_argument(
         "--auto-clade",
@@ -219,6 +222,18 @@ def main() -> int:
     in_path = Path(args.input)
     if not in_path.exists():
         raise SystemExit(f"ERROR: input file not found: {in_path}")
+    if not args.clade_prefix or any(c in args.clade_prefix for c in '\t\r\n"'):
+        ap.error("expected a nonempty clade prefix without tabs, line breaks or quotes")
+    out_path = Path(args.out)
+    tree_out = Path(args.tree_out) if args.tree_out else out_path.with_suffix(
+        out_path.suffix + ".tree.tsv")
+    outputs = [out_path] + ([tree_out] if args.tree else [])
+    if args.clade_report:
+        outputs.append(args.clade_report)
+    try:
+        protect_outputs(outputs, [p for p in (in_path, companion_path(in_path), args.tree) if p])
+    except ValueError as exc:
+        ap.error(str(exc))
 
     scorer = None
     if args.tree:
@@ -246,6 +261,8 @@ def main() -> int:
     top_score = defaultdict(float)
     top_derived = defaultdict(int)
     top_ancestral = defaultdict(int)
+    callable_rows = defaultdict(int)
+    callable_loci = defaultdict(set)
 
     with in_path.open("r", encoding="utf-8", newline="") as fh:
         reader = csv.reader(fh, delimiter="\t")
@@ -274,8 +291,11 @@ def main() -> int:
 
             cand_for_row: Set[str] = set()
             for label in labels:
-                for c in hierarchical_prefixes(label, args.clade_prefix):
-                    cand_for_row.add(c)
+                # Automatic selection has no preferred clade. Expand each
+                # label from its own root, just as in an explicit A-T run.
+                prefix = top_level_clade(label) if args.auto_clade else parse_prefix
+                if prefix:
+                    cand_for_row.update(hierarchical_prefixes(label, prefix))
             synth = id_based_label(row_id, labels)
             if synth:
                 cand_for_row.add(synth)
@@ -284,13 +304,16 @@ def main() -> int:
 
             deam = is_deamination_transition(ref, alt)
             transv = not is_transition(ref, alt)
+            derived_weight = args.deam_derived_weight if deam else args.normal_derived_weight
+            row_clades = set()
 
             for c in cand_for_row:
+                if not args.auto_clade and not c.startswith(parse_prefix):
+                    continue
                 candidates_seen.add(c)
                 if status == "derived":
-                    w = args.deam_derived_weight if deam else args.normal_derived_weight
                     derived_total[c] += 1
-                    score_total[c] += w
+                    score_total[c] += derived_weight
                     if dp is not None:
                         derived_dp_sum[c] += dp
                         derived_dp_n[c] += 1
@@ -314,14 +337,23 @@ def main() -> int:
                 else:
                     other_total[c] += 1
 
-                tc = top_level_clade(c)
-                if tc:
+                # The historical automatic score counts each distinct candidate
+                # on the row. Count the row itself only once per clade below.
+                tc = top_level_clade(c) if args.auto_clade else parse_prefix
+                if tc and status in {"derived", "ancestral"}:
+                    if args.clade_report:
+                        row_clades.add(tc)
+                    if not args.auto_clade:
+                        continue
                     if status == "derived":
-                        top_score[tc] += args.deam_derived_weight if deam else args.normal_derived_weight
+                        top_score[tc] += derived_weight
                         top_derived[tc] += 1
                     elif status == "ancestral":
                         top_score[tc] += args.ancestral_weight
                         top_ancestral[tc] += 1
+            for tc in row_clades:
+                callable_rows[tc] += 1
+                callable_loci[tc].add((row[0], row[1]))
 
     effective_prefix = args.clade_prefix
     if args.auto_clade:
@@ -334,7 +366,8 @@ def main() -> int:
         )[0]
         print(
             f"Auto clade selected: {effective_prefix} "
-            f"(score={top_score[effective_prefix]:.3f}, derived={top_derived[effective_prefix]}, ancestral={top_ancestral[effective_prefix]})"
+            f"(score={top_score[effective_prefix]:.3f}, derived_votes={top_derived[effective_prefix]}, "
+            f"ancestral_votes={top_ancestral[effective_prefix]})"
         )
 
     candidates_seen = {c for c in candidates_seen if c.startswith(effective_prefix)}
@@ -344,7 +377,6 @@ def main() -> int:
         reverse=True,
     )
 
-    out_path = Path(args.out)
     with out_path.open("w", encoding="utf-8", newline="") as out:
         w = csv.writer(out, delimiter="\t")
         w.writerow(
@@ -396,8 +428,6 @@ def main() -> int:
     print(f"Done. wrote {out_path}")
 
     if scorer is not None:
-        tree_out = Path(args.tree_out) if args.tree_out else out_path.with_suffix(
-            out_path.suffix + ".tree.tsv")
         with tree_out.open("w", encoding="utf-8", newline="") as fh:
             tw = csv.writer(fh, delimiter="\t")
             tw.writerow(ytree.NODE_COLUMNS)
@@ -418,6 +448,17 @@ def main() -> int:
             print("  CONFLICT at defining markers: " + ", ".join(scorer.conflicts()))
         print(f"  ({ytree.STATUS_LEGEND})")
         print(f"Done. wrote {tree_out}")
+
+    if args.clade_report:
+        with args.clade_report.open("w", encoding="utf-8", newline="") as fh:
+            report = csv.writer(fh, delimiter="\t", lineterminator="\n")
+            report.writerow(["clade", "selected", "callable_rows", "callable_loci",
+                             "derived_votes", "ancestral_votes", "vote_score"])
+            for tc in sorted(top_score) if args.auto_clade else [effective_prefix]:
+                votes = ([top_derived[tc], top_ancestral[tc], f"{top_score[tc]:.3f}"]
+                         if args.auto_clade else [".", ".", "."])
+                report.writerow([tc, int(tc == effective_prefix), callable_rows[tc],
+                                 len(callable_loci[tc]), *votes])
 
     return 0
 
