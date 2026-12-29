@@ -9,6 +9,8 @@ import gzip
 import hashlib
 from pathlib import Path
 
+import y_branch_score as branch
+
 from Bio import Phylo
 
 from marker_crosswalk import COMPLEMENT, chain_hits, read_crosswalk
@@ -171,8 +173,52 @@ def panel(chain):
     return result
 
 
+def yleaf_paths(folder, positions):
+    records = {key: rows[0] for key, (_, rows, _) in positions.items()}
+    paths = branch.yleaf_paths(folder, records)
+    check(len(paths) == 951, "unexpected Yleaf marker intersection")
+    return paths
+
+
+def path_replay(voting, selected):
+    print("Mapped loci", len(voting), "nodes", len({sites[0].path for sites, _ in voting}))
+    for weight, discount in (("default", DEAM_WEIGHT), ("equal", NORMAL_WEIGHT)):
+        totals = defaultdict(Counter)
+        differences = Counter()
+        for i, (letter, low) in enumerate(selected.values()):
+            outcomes = []
+            for j, build in enumerate(("hg38", "hs1")):
+                decision = branch.decide(((sites[j], calls[i]) for sites, calls in voting), discount)
+                winner = decision.winner
+                outcomes.append((decision.reason, winner.label if winner else None))
+                for group in ("all", "1K-low" if low else "other"):
+                    counts = totals[build, group]
+                    counts["n"] += 1
+                    if winner:
+                        check(winner.derived > 0 and winner.score > 0, "unsupported winner")
+                        counts["resolved"] += 1
+                        counts["single_derived_locus"] += winner.derived == 1
+                        counts["ancestral_on_path"] += winner.ancestral > 0
+                        counts["same_letter" if winner.clade == letter else "different_letter"] += 1
+                    else:
+                        counts["unresolved"] += 1
+                        counts[decision.reason] += 1
+            if outcomes[0] != outcomes[1]:
+                differences["changed_outcome"] += 1
+        for key, counts in totals.items():
+            reasons = ("no_callable_path", "no_derived", "nonpositive", "tie")
+            check(counts["same_letter"] + counts["different_letter"] == counts["resolved"]
+                  and sum(counts[reason] for reason in reasons) == counts["unresolved"]
+                  and counts["resolved"] + counts["unresolved"] == counts["n"], "missing outcomes")
+            fields = ("n", "resolved", "same_letter", "different_letter", "single_derived_locus",
+                      "ancestral_on_path", "unresolved", *reasons)
+            print(weight, *key, {k: counts[k] for k in fields})
+        print(weight, "changed outcome under hs1 representation", differences["changed_outcome"])
+
+
 def score(args, selected):
     positions = panel(args.to37)
+    paths = yleaf_paths(args.yleaf_data, positions) if args.yleaf_data else None
     voting = []
     missing = 0
     for _, pos, _, ref, alt, _, _, _, _, calls in records(args.phase3):
@@ -186,9 +232,17 @@ def score(args, selected):
         gt = calls.split("\t")
         calls = [states[gt[i]] for i in selected]
         missing += calls.count("nocall")
-        if roots:
-            voting.append((rows, roots, calls))
+        if args.historical:
+            if roots:
+                voting.append((rows, roots, calls))
+        else:
+            path = paths.get(int(pos), ()) if paths is not None else branch.label_path(*rows[0][6:8])
+            if path:
+                voting.append(([branch.site(row, path) for row in rows], calls))
     check(not positions, "incomplete Phase 3 panel")
+    if not args.historical:
+        print("Missing GTs across full panel", missing)
+        return path_replay(voting, selected)
     sizes = Counter(root for _, roots, _ in voting for root in roots)
     print("Voting loci", len(voting), "missing GTs across full panel", missing,
           "loci per clade", sorted(sizes.values()))
@@ -229,7 +283,10 @@ def main():
     prep = modes.add_parser("prepare", help="write eligible.ids in the working directory")
     for option in ("ref37", "ref38", "markers", "to38"):
         prep.add_argument("--" + option, type=Path, required=True)
-    modes.add_parser("score", help="use the audited marker files in the working directory")
+    replay = modes.add_parser("score", help="use the audited marker files in the working directory")
+    choice = replay.add_mutually_exclusive_group()
+    choice.add_argument("--historical", action="store_true", help="reproduce old pooled scores only")
+    choice.add_argument("--yleaf-data", type=Path, help="use frozen Yleaf hg38 marker tree and data")
     args = parser.parse_args()
     try:
         frozen(args.phase3, "ab44a3c0af218746712864966c05a4b2d6332ca2bfc94dd55b83bf07d4549307")

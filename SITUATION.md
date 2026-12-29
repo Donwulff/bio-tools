@@ -19,8 +19,11 @@ were not rerun or changed.
 | December 29 scoring comparison | [Fixed-call results](RUNLOG.md#2026-12-29---fixed-call-scoring-comparison) and [comparison tool](annotate/README.md#y_rank_sensitivitypy) separate weighting, counting and ties. No defaults changed. |
 | December 29 reverse controls | [Chain-independent strand check](annotate/README.md#check_marker_flankspy) and [677-site synthetic comparison](RUNLOG.md#2026-12-29---reverse-strand-controls) include A/T, C/G, missing calls and deliberate conflicts. The tested Yleaf T2T table retained hg38 alleles. Five YBrowse ancestry conflicts remain unresolved. |
 | December 30 scoring stress test | [899 BigTree matches](RUNLOG.md#2026-12-30---bigtree-scoring-stress-test) exposed automatic winners with zero derived votes in 580 cases. Shared sources, phylogenetic imputation and a single callset limit this to a diagnostic. |
+| December 30 path ranking | [Path-local voting and abstention](annotate/README.md#choosing-a-topology) replace automatic pooled votes. The [899-tip replay](RUNLOG.md#2026-12-30---path-scoring-replay) with the explicit Yleaf tree resolved 850 and left 49 unresolved. Label-only inference performed poorly. |
 
-Use **`--verified-panel panel.ids`** for cross-assembly rankings. It selects and rechecks
+Use **`--verified-panel panel.ids --yleaf-data "$YLEAF_DATA"`** for matched
+automatic rankings with the frozen Yleaf tree. Check each `ranking_decision`.
+The verified panel alone leaves the driver in label mode. The driver selects and rechecks
 the catalogues before resolving calls and choosing a clade. The [driver now requires
 an explicit mode](RUNLOG.md#2026-12-29---explicit-dual-y-ranking-mode). Earlier commands
 without a panel must add it or specify `--allow-unaudited-rankings` for exploration.
@@ -29,20 +32,18 @@ rejects alongside both audits.
 
 ### Next work in order
 
-1. **Make unsupported automatic selections visible.** Carry the winning clade's
-   derived votes, score and tie information into sensitivity and dual-Y summaries.
-   Flag zero derived support separately from nonpositive scores. Test sparse
-   clades against heavily represented clades and check all-missing inputs.
-   Audit ambiguous tokens such as bare `M241` beside ISOGG J. Avoid treating
-   every letter-plus-number token as a path or suppressing genuine paths.
-   Preserve the historical rankings and defaults for reproducibility.
+1. **Review the limits of the path replay.** Investigate the two first-letter
+   disagreements, single-locus support and the 49 unresolved outcomes separately.
+   Preserve the 899 as development controls. Review marker-to-node coverage and
+   ambiguous labels before widening the map. Do not fill missing tree evidence
+   from the label approximation or tune the rule to these samples.
 2. **Design a separate placement benchmark.** The 899 BigTree matches are now
    development controls. Excluding published tree variants still leaves shared
    samples, imputation and linked evidence. Find independent expected paths
    and native calls on both builds. Freeze topology, comparable evidence,
    missingness, abstention and tie rules before comparing scoring approaches.
-   Include a topology-aware test that separates sibling markers from direct
-   contradictions. Keep training and evaluation samples separate.
+   Test stability under missing evidence and marker ascertainment. Keep training
+   and evaluation samples separate.
 3. **Review unresolved marker definitions.** Seek independent ancestral assignments
    for M9406, Y8325, YP2257, YP2258 and YP2260. Keep them out of the controls.
    Recheck Y29390's displaced context and the repeated windows separately. The

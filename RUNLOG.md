@@ -2695,7 +2695,7 @@ bcftools view -G --no-version -i "ID=@eligible.ids" -Oz "$YB_HS1" -o hs1.vcf.gz
     --out disjoint.tsv
   python3 "$REPO_ROOT/annotate/check_marker_flanks.py" "$@" --width 51 --out flanks.tsv
 )
-python3 "$REPO_ROOT/annotate/replay_bigtree_control.py" "$@" score
+python3 "$REPO_ROOT/annotate/replay_bigtree_control.py" "$@" score --historical
 ```
 
 ### What the four rules selected
@@ -2762,3 +2762,83 @@ Phase 3 input and a truncated flank TSV both failed the replay's digest checks.
 `sh annotate/run_tests.sh` passed 368 unit tests and 40 tree checks. The public
 replay is separate from that suite. Compilation, local Markdown links and
 `git diff --check` passed.
+
+## 2026-12-30 - Path scoring replay
+
+Replayed the [899-tip control](#2026-12-30---bigtree-scoring-stress-test) on
+the same Phase 3 genotypes with the same 7,315 eligible loci and both marker
+representations. The path scorer does not use BigTree labels for selection.
+Only after scoring do we compare the first letter with the stable reference
+letter. These samples have informed development. Agreement cannot establish
+independent accuracy or validate terminal placements.
+
+### Branch evidence and abstention
+
+For the primary test use the explicit Yleaf tree from revision `a2368ea`.
+Require the frozen hg38 marker file [listed above](#sources-and-original-controls)
+and `hg_prediction_tables/tree.json` (SHA-256
+`b8d6da25c4061cffbb276c3839369a2e046d9677a70b06214642ce460132ce86`).
+Of the 7,315 eligible positions, 1,024 had one Yleaf hg38 row, 956 matched
+a literal marker ID or comma-separated alias and 951 also had the same ordered
+ancestral and derived alleles and a known node. These map to 548 nodes. Use
+their actual parents on both builds. The T2T allele file is never consulted.
+
+Count each compatible callable locus once at its assigned node. Sum the
+weighted contributions of the endpoint and its ancestors. Neither ancestral
+nor derived votes from another branch enter that sum. Require positive
+net support at the endpoint itself, positive net path support and a unique
+best eligible endpoint. A parent alone cannot carry an unsupported child.
+Do not break ties with sample expectations, label order or depth.
+
+| Explicit tree | Resolved | Same first letter | Different first letter | Unresolved |
+|---|---:|---:|---:|---:|
+| Default weights | 850 | 848 | 2 | 49 |
+| Equal derived weights | 848 | 847 | 1 | 51 |
+
+Each row covers 899 people. With default weights, 97 winners rested on one
+derived locus and nine had at least one ancestral call on the winning path.
+A positive net score can include contradictions. The 781 low-coverage 1K
+matches split into 739 same-letter, two different-letter and 40 unresolved.
+Among the 118 other matches, 109 had the same letter and nine were unresolved.
+
+| Unresolved reason | Default | Equal |
+|---|---:|---:|
+| No callable mapped path | 0 | 0 |
+| Callable sites but no derived support | 33 | 33 |
+| Derived evidence but no eligible positive path | 12 | 12 |
+| Tied best positive paths | 4 | 6 |
+| Total | 49 | 51 |
+
+There were no changes in winner node or unresolved reason between the hg38
+and hs1 representations under either weighting. This is a fixed-call test.
+A separate calculation summed direct node votes along each candidate's
+ancestor list and reproduced the default 848 / 2 / 49 split.
+
+### Label approximation and reproduction
+
+The label approximation on the 7,315 loci could use 2,159 sites. Under
+default weights, 16 selections shared the reference letter, 281 differed
+and 602 were unresolved (12 without derived support, 588 nonpositive,
+two ties). On just the 951 Yleaf-matched loci the label approximation could
+use only 339. It yielded 31 same-letter selections and 868 unresolved.
+Marker coverage and node assignments differ between modes. Broad labels can
+pool distinct branches even with path-local arithmetic. Prefer the explicit
+tree for this control and keep label results exploratory.
+
+Use the [original preparation and both audits](#reproduce-the-aggregate-control)
+in a fresh external directory. Set `YLEAF_DATA` to the frozen package's
+`yleaf/data` directory. From the working directory run the following.
+
+```bash
+set -- --bigtree "$BIGTREE" --phase3 "$PHASE3" --to37 "$TO37"
+python3 "$REPO_ROOT/annotate/replay_bigtree_control.py" "$@" score --yleaf-data "$YLEAF_DATA"
+python3 "$REPO_ROOT/annotate/replay_bigtree_control.py" "$@" score
+```
+
+The [ranker](annotate/README.md#choosing-a-topology), matched sensitivity
+comparison and dual-Y driver use the shared scorer. The legacy pooled control
+is available with `score --historical`. No historical output or read-level
+case result was replaced. The frozen Picard 2.27.1 synthetic reverse-panel
+rerun reported a two-way positive tie on both branches. Both driver summaries
+and sensitivity reports withheld a winner. The full annotation suite passed
+371 unit tests and 40 local-tree checks.

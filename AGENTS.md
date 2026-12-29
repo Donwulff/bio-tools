@@ -142,6 +142,10 @@ In addition to this file:
   symbolic/block component to a concrete marker, treat missing as zero, sum aliases as molecules,
   or change calls/ranking weights merely because descriptive AD is available. Check AD declarations
   from the original input header: regional tools may silently deduplicate/repair malformed metadata.
+- Automatic ranking uses `annotate/y_branch_score.py`. Sum only endpoint and ancestor votes.
+  Require a unique best path with positive direct and total support. Preserve unresolved outcomes.
+  For the frozen explicit Yleaf tree use `--yleaf-data` and the verified hg38 definitions on both
+  builds. Keep historical pooled votes diagnostic and never backfill missing tree nodes with labels.
 - VCF label rankings are heuristic. For the Iceman verdict use committed read-level evidence and
   `markers/tree_local.tsv`; a derived SNP is not by itself a separate downstream node.
   Keep automatic label expansion symmetric across clades. Read each branch's `selected_clade`

@@ -441,17 +441,22 @@ skips auto-discovered GFF3 and rejects explicit `--markers-gff3-hg38`.
 | `verified.ids`, `verified.hg38.vcf`, `verified.hs1.vcf` | Coordinate-sorted sites-only VCFs for the same selected IDs. Both use the hg38 HG/ISOGG labels. Sample columns, filters and other annotations are omitted. |
 | `verified.crosswalk.tsv` and its JSON companion | Second audit on the emitted definitions. Its `derivation` record contains the original audit metadata and hashes, label source and exact list of corrected hs1 IDs. |
 | `verified-comparison.*` | Resolver bindings and selected definitions checked on both assemblies before ranking. Verified reverse complements are explicitly allowed. |
-| `hs1.clades.tsv`, `hg38.clades.tsv` | [Clade selection, candidate votes, callable rows and loci](README.md#reading-the-clade-report) for each branch. An unaudited run with GFF3 also writes `hg38_gff3.clades.tsv`. |
+| `hs1.clades.tsv`, `hg38.clades.tsv` | [Path selection, votes and decisions](README.md#reading-the-clade-report) for each branch. An unaudited run with GFF3 also writes `hg38_gff3.clades.tsv`. |
 | `hs1.paths.tsv`, `hg38.paths.tsv`, `top_paths.tsv`, `summary.tsv` | Check `ranking_panel` in the summary. Matched runs say `verified.crosswalk.tsv`. Exploratory runs say `unaudited`. Treat a missing field in older summaries as unverified. |
 
-In `summary.tsv`, read **`selected_clade` for each ranked branch**. Automatic
-branches choose independently. In manual mode this is the requested prefix, even
-when no paths match. The global configuration field is now `configured_clade_prefix`.
-Older summaries called it `clade_prefix` and omitted the actual choices. For those
-runs check each ranker's `Auto clade selected` log line. The automatic hierarchy
-fix can change historical results when rerunning. Preserve the earlier outputs.
-Summary counts cover the entire resolver panel, including unlabelled rows. Filtered
-rows are separate from no-calls here. Only callable, labelled evidence votes.
+For explicit tree scoring add `--yleaf-data "$YLEAF_DATA"` with the verified
+panel and automatic ranking. Use the frozen Yleaf data directory described in
+[Choosing a topology](README.md#choosing-a-topology). Without that option the
+driver uses an exploratory label approximation. It performed poorly on the
+[public diagnostic](../RUNLOG.md#2026-12-30---path-scoring-replay).
+
+Read `ranking_topology` and `ranking_decision` per branch before using the
+summary. Only a uniquely supported automatic winner fills `selected_clade`,
+`selected_path`, `path_score` and `derived_votes`. Other branches show dots and
+keep the decision reason and tie count. Manual prefixes are recorded only as
+`configured_clade_prefix`. The resolver totals still cover the whole input.
+Older runs can report a selected clade without positive evidence. Preserve
+their original files for comparison.
 
 **Correction rule.** Besides already verified SNPs, retain a reverse-strand SNP only if
 the sole failure is ancestral orientation, both references match, both chain projections

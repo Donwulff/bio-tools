@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import List, Set
 
 import ytree
+import y_branch_score as branch
 from marker_provenance import companion_path, protect_outputs
 
 
@@ -202,6 +203,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Rank clade paths from marker status rows.")
     ap.add_argument("--input", required=True, help="marker_status.tsv from y_haplo_from_markers.py")
     ap.add_argument("--out", required=True, help="output TSV")
+    ap.add_argument("--yleaf-data", type=Path, help="frozen Yleaf data directory for explicit automatic topology")
+    ap.add_argument("--crosswalk", type=Path, help="verified crosswalk for the Yleaf hg38 marker join")
+    ap.add_argument("--assembly", choices=("hg38", "hs1"))
     ap.add_argument("--clade-report", type=Path,
                     help="write selected prefix, callable rows/loci and automatic votes as TSV")
     ap.add_argument("--clade-prefix", default="G", help="target clade prefix (default: G)")
@@ -236,8 +240,7 @@ def main() -> int:
     )
     ap.add_argument(
         "--tree",
-        help="local tree TSV (e.g. markers/tree_local.tsv); adds a topology-aware "
-             "placement alongside the label ranking",
+        help="local tree TSV for placement and, with --auto-clade, defining-marker path ranking",
     )
     ap.add_argument(
         "--tree-out",
@@ -256,8 +259,32 @@ def main() -> int:
     outputs = [out_path] + ([tree_out] if args.tree else [])
     if args.clade_report:
         outputs.append(args.clade_report)
+    protected = [p for p in (in_path, companion_path(in_path), args.tree) if p]
+    paths = None
+    data = None
+    if args.yleaf_data or args.crosswalk or args.assembly:
+        if args.tree:
+            ap.error("choose either --tree or --yleaf-data")
+        if not (args.auto_clade and args.yleaf_data and args.crosswalk and args.assembly):
+            ap.error("Yleaf ranking requires --auto-clade --yleaf-data --crosswalk --assembly")
+        import marker_crosswalk
+        from compare_marker_status_sets import load_rows
+        from marker_provenance import fingerprint, verify_companion
+
+        protected.extend([args.crosswalk, marker_crosswalk.companion(args.crosswalk),
+                          *branch.yleaf_files(args.yleaf_data)])
+        try:
+            verified, meta = marker_crosswalk.read_crosswalk(args.crosswalk, fingerprint(args.crosswalk))
+            if "derivation" not in meta:
+                ap.error("use the second audit from a matched marker panel")
+            data, _, panel, cols = load_rows(in_path, "id", "error", None, None)
+            resolver = verify_companion(in_path, fingerprint(in_path), panel, cols, required=True)
+            marker_crosswalk.check_dataset("ranking", args.assembly, resolver, data, verified, verified, meta)
+            paths = branch.matched_paths(args.yleaf_data, verified)
+        except (ValueError, OSError, csv.Error) as exc:
+            ap.error(str(exc))
     try:
-        protect_outputs(outputs, [p for p in (in_path, companion_path(in_path), args.tree) if p])
+        protect_outputs(outputs, protected)
     except ValueError as exc:
         ap.error(str(exc))
 
@@ -284,14 +311,12 @@ def main() -> int:
     derived_gq_sum = defaultdict(int)
     derived_gq_n = defaultdict(int)
     candidates_seen: Set[str] = set()
-    top_score = defaultdict(float)
-    top_derived = defaultdict(int)
-    top_ancestral = defaultdict(int)
+    auto_rows = []
     callable_rows = defaultdict(int)
     callable_loci = defaultdict(set)
 
     with in_path.open("r", encoding="utf-8", newline="") as fh:
-        reader = csv.reader(fh, delimiter="\t")
+        reader = data.values() if data is not None else csv.reader(fh, delimiter="\t")
         for row in reader:
             if len(row) < 13:
                 continue
@@ -309,6 +334,10 @@ def main() -> int:
                 scorer.add(row_id, ytree.status_from_call(status),
                            transversion=not is_transition(ref, alt))
 
+            if args.auto_clade:
+                if status in {"derived", "ancestral"}:
+                    auto_rows.append(row)
+                continue
             cand_for_row = row_candidates(row, parse_prefix)
             if not cand_for_row:
                 continue
@@ -319,7 +348,7 @@ def main() -> int:
             row_clades = set()
 
             for c in cand_for_row:
-                if not args.auto_clade and not c.startswith(parse_prefix):
+                if not c.startswith(parse_prefix):
                     continue
                 candidates_seen.add(c)
                 if status == "derived":
@@ -348,45 +377,67 @@ def main() -> int:
                 else:
                     other_total[c] += 1
 
-                # The historical automatic score counts each distinct candidate
-                # on the row. Count the row itself only once per clade below.
-                tc = top_level_clade(c) if args.auto_clade else parse_prefix
-                if tc and status in {"derived", "ancestral"}:
-                    if args.clade_report:
-                        row_clades.add(tc)
-                    if not args.auto_clade:
-                        continue
-                    if status == "derived":
-                        top_score[tc] += derived_weight
-                        top_derived[tc] += 1
-                    elif status == "ancestral":
-                        top_score[tc] += args.ancestral_weight
-                        top_ancestral[tc] += 1
+                if status in {"derived", "ancestral"}:
+                    row_clades.add(parse_prefix)
             for tc in row_clades:
                 callable_rows[tc] += 1
                 callable_loci[tc].add((row[0], row[1]))
 
     effective_prefix = args.clade_prefix
     if args.auto_clade:
-        if not top_score:
-            raise SystemExit("ERROR: could not infer top-level clade from input")
-        effective_prefix = sorted(
-            top_score.keys(),
-            key=lambda c: rank_key(c, top_score[c], top_derived[c], top_ancestral[c]),
-            reverse=True,
-        )[0]
-        print(
-            f"Auto clade selected: {effective_prefix} "
-            f"(score={top_score[effective_prefix]:.3f}, derived_votes={top_derived[effective_prefix]}, "
-            f"ancestral_votes={top_ancestral[effective_prefix]})"
-        )
-
-    candidates_seen = {c for c in candidates_seen if c.startswith(effective_prefix)}
-    ranked = sorted(
-        candidates_seen,
-        key=lambda c: rank_key(c, score_total[c], derived_total[c], ancestral_total[c]),
-        reverse=True,
-    )
+        supported = None
+        mode = "yleaf" if paths is not None else "labels"
+        if scorer:
+            mode = "local"
+            tree = scorer.tree
+            paths = {}
+            for row in auto_rows:
+                # Follow TreeScorer's first known alias and defining-marker policy.
+                hit = next((tree.lookup(m) for m in ytree.marker_names(row[2]) if m in tree.markers), None)
+                if hit and hit[1] == ytree.ROLE_DEFINING and tree.nodes[hit[0]].status != "refuted":
+                    paths[row[2]] = tuple(tree.path_nodes(hit[0]))
+            supported = {node for node in tree.nodes if scorer.supported(node)
+                         and tree.nodes[node].status in ytree.DECISIVE_STATUSES}
+        try:
+            evidence = list(branch.observations(auto_rows, paths))
+            decision = branch.decide(((s, r[12]) for s, r in evidence), args.deam_derived_weight,
+                                     args.normal_derived_weight, args.ancestral_weight, supported)
+        except ValueError as exc:
+            ap.error(str(exc))
+        winner = decision.winner
+        effective_prefix = winner.clade if winner else "."
+        print(f"Automatic path: {decision.reason} clade={effective_prefix} "
+              f"path={winner.label if winner else '.'} tied={decision.tied}")
+        by_node = defaultdict(list)
+        for marker, row in evidence:
+            by_node[marker.path[-1]].append(row)
+        ranked = []
+        for entry in decision.paths:
+            if not winner or not entry.eligible or entry.clade != effective_prefix:
+                continue
+            c = entry.label
+            ranked.append(c)
+            score_total[c] = entry.score
+            derived_total[c] = entry.derived
+            ancestral_total[c] = entry.ancestral
+            derived_deamination[c] = entry.damage
+            for node in entry.path:
+                for row in by_node[node]:
+                    if row[12] != "derived":
+                        continue
+                    derived_transversion[c] += int(not is_transition(*row[3:5]))
+                    dp, gq = parse_int_field(row[10]), parse_int_field(row[9])
+                    if dp is not None:
+                        derived_dp_sum[c] += dp
+                        derived_dp_n[c] += 1
+                        derived_dp_max[c] = max(derived_dp_max[c], dp)
+                    if gq is not None:
+                        derived_gq_sum[c] += gq
+                        derived_gq_n[c] += 1
+    else:
+        ranked = sorted(candidates_seen,
+                        key=lambda c: rank_key(c, score_total[c], derived_total[c], ancestral_total[c]),
+                        reverse=True)
 
     with out_path.open("w", encoding="utf-8", newline="") as out:
         w = csv.writer(out, delimiter="\t")
@@ -464,12 +515,23 @@ def main() -> int:
         with args.clade_report.open("w", encoding="utf-8", newline="") as fh:
             report = csv.writer(fh, delimiter="\t", lineterminator="\n")
             report.writerow(["clade", "selected", "callable_rows", "callable_loci",
-                             "derived_votes", "ancestral_votes", "vote_score"])
-            for tc in sorted(top_score) if args.auto_clade else [effective_prefix]:
-                votes = ([top_derived[tc], top_ancestral[tc], f"{top_score[tc]:.3f}"]
-                         if args.auto_clade else [".", ".", "."])
-                report.writerow([tc, int(tc == effective_prefix), callable_rows[tc],
-                                 len(callable_loci[tc]), *votes])
+                             "derived_votes", "ancestral_votes", "vote_score", "decision",
+                             "score_tie_size", "path", "topology"])
+            if args.auto_clade:
+                best = {}
+                for entry in decision.paths:
+                    best.setdefault(entry.clade, entry)
+                for tc, entry in sorted(best.items()):
+                    n = entry.derived + entry.ancestral
+                    report.writerow([tc, int(tc == effective_prefix), n, n, entry.derived,
+                                     entry.ancestral, f"{entry.score:.3f}", decision.reason,
+                                     decision.tied, entry.label, mode])
+                if not best:
+                    report.writerow([".", 0, 0, 0, 0, 0, ".", decision.reason, 0, ".", mode])
+            else:
+                report.writerow([effective_prefix, 0, callable_rows[effective_prefix],
+                                 len(callable_loci[effective_prefix]), ".", ".", ".", "manual",
+                                 ".", ".", "manual"])
 
     return 0
 

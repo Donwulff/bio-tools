@@ -182,58 +182,66 @@ support/conflict metrics per dataset. Intended for side-by-side comparison acros
 published/legacy/new analysis branches.
 
 ### y_path_rank.py
-Ranks clade/path candidates from `*.marker_status.tsv` with tunable scoring:
-- derived support
-- ancestral conflict
-- no-call handling
-- optional down-weighting for possible deamination transitions (`C>T`, `G>A`).
-- supports `--auto-clade` to infer top-level clade before ranking subpaths.
-- filters noisy mixed-branch labels containing `&`/`|`.
-- adds synthetic SNP labels from marker IDs when labels are coarse
-  (e.g. `HG=I1` + `ID=Y47125` can contribute to `I-Y47125` ranking).
-- reports simple support-strength summaries from derived marker rows:
-  `derived_dp_sum`, `derived_dp_mean`, `derived_dp_max`, `derived_gq_mean`.
-- These DP statistics are depth at derived marker rows, not allele-specific read support or counts
-  of independent molecules; exported AD is separate and does not enter these scores. Scores and `support_ratio` are
-  descriptive heuristics, not probabilities. Equivalent names can count the same locus repeatedly.
-- Candidate labels synthesized from IDs help locate individual SNPs; they do not establish that
-  each SNP defines a distinct branch. Deamination weighting defaults to 0.5 even for modern data.
-- `--tree markers/tree_local.tsv` adds a topology-aware placement beside the label
-  ranking, written to `--tree-out` (default `<out>.tree.tsv`). The two are independent:
-  the ranking reads HG/ISOGG labels, the placement reads only marker names against the
-  tree, so they can disagree. When they do, that is the result.
+With `--auto-clade`, rank supported root-to-node paths from a marker status
+table. Each compatible callable locus votes once at its assigned node. Derived
+votes score 1 (0.5 for C>T and G>A), ancestral votes −1. A path includes its
+endpoint and ancestors. An ancestral marker on a sibling or downstream branch
+contributes nothing to that path. Conflicting callable aliases fail. Skip loci
+assigned to incompatible paths. Filtered, missing and unassigned observations
+cannot contribute support.
+
+A winner needs **positive direct evidence at the endpoint, a positive total
+path score and a unique highest eligible score**. Equal scores remain unresolved,
+including ties within one clade. Parent support alone cannot nominate a child.
+A resolved path is a scoring result. Its reliability depends on the marker map.
+
+#### Choosing a topology
+
+- **Explicit Yleaf tree.** For the matched cross-assembly workflow use the frozen
+  Yleaf 4.1.4 data directory with `--yleaf-data`. The ranker checks the matched
+  audit and resolver companion, uses the verified hg38 definitions for either
+  assembly, and requires one hg38 Yleaf row at the position with a matching ID
+  (including comma-separated aliases), ordered alleles and a known node. It uses
+  the tree's actual parents. It never uses the T2T allele file or fills missing
+  nodes with catalogue labels. See the [replay and release hashes](../RUNLOG.md#2026-12-30---path-scoring-replay).
+- **Local tree.** With `--auto-clade --tree markers/tree_local.tsv`, rank defining
+  markers on the supplied topology. Require support under the local tree's
+  ancestor checks and a published or provisional endpoint. The independent
+  per-node report still goes to `--tree-out` (default `<out>.tree.tsv`).
+  Read its status, conflicts and ambiguity before interpreting the ranking.
+- **Label approximation.** With neither tree, the automatic ranking uses complete
+  HG/ISOGG hierarchy segments. For example, R1a2 and R1a20 are siblings. It
+  excludes conflicting roots such as M241 beside J, skips incompatible paths,
+  and does not synthesize nodes from IDs. Coarse labels can still group distinct
+  branches together. **Do not use this mode for placement.** Its performance
+  was poor in the [public control](../RUNLOG.md#2026-12-30---path-scoring-replay).
+- **Manual exploration.** Without `--auto-clade`, the configured prefix limits
+  the historical candidate table. That mode retains synthetic ID labels, alias
+  counts and `--nocall-weight` for exploration. It declares no winning clade.
+  A supplied local tree still produces its separate placement report.
 
 #### Reading the clade report
-
-**Check derived support before interpreting a winner.** Automatic ranking always
-selects a clade when there are votes, even if the best score is negative. A clade
-with one ancestral site can outrank a well-covered one with many derived sites
-and more ancestral penalties. Check `derived_votes`, `vote_score` and
-`callable_loci` together. A winner with zero derived votes supplies no positive
-placement evidence. See the [899-tip stress test](../RUNLOG.md#2026-12-30---bigtree-scoring-stress-test).
 
 ```sh
 python3 "$REPO_ROOT/annotate/y_path_rank.py" \
   --input "$RUN/hs1_from_markers_lifted.marker_status.tsv" --auto-clade \
+  --yleaf-data "$YLEAF_DATA" --assembly hs1 --crosswalk "$RUN/verified.crosswalk.tsv" \
   --out "$ANALYSIS_DIR/check.paths.tsv" --clade-report "$ANALYSIS_DIR/check.clades.tsv"
 ```
 
-In automatic mode the optional report lists each A–T clade with callable evidence.
-`selected=1` identifies the winner. The ranker expands each label from its own
-top-level letter. Older automatic runs expanded only the configured prefix (usually G),
-so the fix can change both the winning clade and the available paths.
+In automatic mode the clade report shows a representative best path per clade,
+prioritizing eligible paths. Its callable counts and derived and ancestral votes
+cover distinct contributing loci on that path. The path table lists eligible
+paths within the winning clade. Depth summaries count one representative per
+locus and cannot establish independent molecules. Neither DP nor AD affects
+path scores. Automatic scoring uses only callable observations.
 
-| Columns | Counting rule |
-|---|---|
-| `callable_rows`, `callable_loci` | Derived or ancestral rows contributing to this clade, and distinct CHROM/POS pairs among them. Separate IDs at one position can add rows. A row with labels in several clades can count in each. |
-| `derived_votes`, `ancestral_votes` | Each distinct candidate on a row contributes once, including parent paths and any synthetic ID label. One marker can contribute several votes. |
-| `vote_score` | Sum of weighted votes. Ties favor more derived votes, then fewer ancestral votes, then the lexically greater clade. Scores display three decimals. |
-
-With an explicit prefix, the report lists that prefix even for an empty ranking.
-Vote fields are `.` because there is no automatic choice. Filtered and missing rows
-never vote, even if `--nocall-weight` changes the subsequent path scores.
-Distinct loci describe coordinates only. Alias rows still contribute separately to
-candidate scores and DP sums.
+Check `decision` before using any row. Only `resolved` produces `selected=1`.
+Other outcomes are `no_callable_path`, `no_derived`, `nonpositive`, `tie`,
+`tree_conflict` (local support check) and `manual`. The global
+`score_tie_size` counts eligible leaders. An unresolved automatic run succeeds
+with a header-only path table. The clade report includes a placeholder row
+when no paths could be scored.
 
 The damage discount uses marker REF and the first ALT. Complementing both preserves
 the discount for a biallelic SNP. Swapping them can change the score even when the
@@ -247,23 +255,25 @@ and `python3 annotate/test_y_path_rank.py`. The default weights are unchanged.
 Replay the [frozen public overlap screen and aggregate scoring check](../RUNLOG.md#reproduce-the-aggregate-control)
 with Biopython, pysam and bcftools. `prepare` writes only a public marker ID list.
 After both marker audits, `score` reads the frozen Phase 3 genotypes and prints
-aggregate counts. Keep all working files external. This test holds genotypes
+aggregate counts. Use `score --yleaf-data "$YLEAF_DATA"` for explicit tree
+paths, `score` for the label approximation, or `score --historical` for the
+original pooled control. Keep all working files external. This test holds genotypes
 fixed and changes marker representation. It cannot validate independent placements
 or compare native callsets. Keep these samples out of any held-out evaluation
 of changes motivated by the results.
 
 ### y_rank_sensitivity.py
 
-Compare four automatic rankings on each of two fixed status tables. Start from
+Compare path scores and historical pooled votes on two fixed status tables. Start from
 a completed [matched run](LIFTOVER.md#rank-a-matched-panel). Use a fresh output
-prefix outside the repository. No converter, resolver or tree placement is run.
+prefix outside the repository. This reuses the saved calls.
 
 ```sh
 python3 "$REPO_ROOT/annotate/y_rank_sensitivity.py" \
   --hg38 "$RUN/hg38_from_sample_lifted.marker_status.tsv" \
   --hs1 "$RUN/hs1_from_markers_lifted.marker_status.tsv" \
   --crosswalk "$RUN/verified.crosswalk.tsv" --allow-reverse-complement \
-  --out-prefix "$ANALYSIS_DIR/sensitivity"
+  --yleaf-data "$YLEAF_DATA" --out-prefix "$ANALYSIS_DIR/sensitivity"
 ```
 
 The second audit and resolver companions must match both complete tables. The
@@ -274,8 +284,9 @@ including any missing or conflicting states across builds.
 
 | Choice | Effect |
 |---|---|
-| `candidate` | Each row votes once per distinct candidate for its top-level clade. Parent paths and synthetic ID labels count. Each candidate gets one contribution per supporting or conflicting row. |
-| `locus` | Each CHROM/POS votes at most once per top-level clade and once per distinct candidate within the clade. A site with labels in several clades can vote once in each. |
+| `path` | Current automatic rule. Use the same frozen Yleaf directory as the driver. Omitting it selects the label approximation. |
+| `candidate` (historical) | Each row votes once per distinct candidate for its top-level clade. Parent paths and synthetic ID labels count. Each candidate gets one contribution per supporting or conflicting row. |
+| `locus` (historical) | Each CHROM/POS votes at most once per top-level clade and once per distinct candidate within the clade. A site with labels in several clades can vote once in each. |
 | `default` | Derived C>T and G>A score 0.5 by marker REF/ALT. Other derived votes score 1. |
 | `equal` | Every derived vote scores 1. Both weight choices score ancestral votes at −1. Other states contribute zero. |
 
@@ -284,18 +295,17 @@ at one position stop the comparison before reports are written. A missing or
 filtered alias never borrows another row's call. Counts do not use DP or AD.
 The tool leaves the production ranker and its reports unchanged.
 
-- **`*.summary.tsv`** gives the selected clade and first candidate for each combination.
-  Counts cover the whole input, including unlabelled callable loci. `voting_loci` counts
-  coordinates with a callable A–T label. `multi_clade_loci` counts those voting in
-  multiple clades. With no voting labels the winner fields are `.`.
-- **`*.scores.tsv`** ranks clades globally and candidates within each voting clade,
-  including losing clades and zero-vote candidates. Deltas subtract that build's
-  `candidate/default` baseline. Negative `rank_delta` means a move toward first place.
-  `score_tie_size` counts labels sharing a score including the label itself.
-  `evidence_tie_size` also requires the same derived and ancestral vote counts.
-  Values above one here mean lexical order broke the remaining tie.
-- **`*.provenance.json`** records settings, weights, pairwise call counts and input,
-  companion and output fingerprints. Keep these files private for modern data.
+- **`*.summary.tsv`** gives two path decisions and four historical diagnostics
+  per assembly. Only `path` rows can declare a winner. Whole-input callable
+  counts include unlabelled sites. `voting_loci` counts compatible mapped
+  sites in path mode. Historical first rows appear only as `pooled_first` and
+  `pooled_candidate`.
+- **`*.scores.tsv`** shows automatic path scores, including ineligible endpoints.
+  The historical clade and candidate rows retain their deltas from pooled
+  candidate/default and their score and evidence tie counts.
+- **`*.provenance.json`** uses `bio-tools.rank-sensitivity/v2`. It records the
+  topology, settings, weights, pairwise counts and input and output hashes,
+  including Yleaf files when supplied. Keep modern data external.
 
 See the [fixed-call experiments](../RUNLOG.md#2026-12-29---fixed-call-scoring-comparison)
 before interpreting changes. The experiments measure sensitivity and provide no

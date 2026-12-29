@@ -18,6 +18,7 @@ Usage:
     --chain-hg38-to-hs1 hg38ToHs1.chain.gz \
     --chain-hs1-to-hg38 hs1ToHg38.chain.gz \
     [--auto-clade] [--no-auto-clade] [--clade-prefix PREFIX] \
+    [--yleaf-data DIR] \
     [--markers-hg38 snps_hg38.vcf.gz] \
     (--verified-panel IDS.txt | --allow-unaudited-rankings) \
     [--markers-gff3-hg38 snps_hg38.gff3] \
@@ -36,6 +37,7 @@ Purpose:
   4) rank candidate paths (auto top-level clade by default)
 
 Ranking (choose exactly one):
+  --yleaf-data uses the frozen Yleaf tree with automatic verified-panel ranking.
   --verified-panel requests reciprocal chrY SNP checks, reverse-strand AA
   correction on eligible markers, and comparison/ranking on the matched
   panel only. This includes verified complements and skips GFF3.
@@ -75,6 +77,7 @@ MARKERS_HG38="${YMARKERS_OUT:-}"
 MARKERS_GFF3_HG38="${YMARKERS_GFF3_OUT:-}"
 EXPLICIT_GFF3=0
 VERIFIED_PANEL=""
+YLEAF_DATA=""
 ALLOW_UNAUDITED=0
 PICARD_JAR="${PICARD_JAR:-}"
 LIFTOVER_BACKEND="${LIFTOVER_BACKEND:-auto}"
@@ -96,6 +99,7 @@ while [ $# -gt 0 ]; do
     --chain-hg38-to-hs1) CHAIN_HG38_TO_HS1="$2"; shift 2 ;;
     --chain-hs1-to-hg38) CHAIN_HS1_TO_HG38="$2"; shift 2 ;;
     --auto-clade) AUTO_CLADE=1; shift ;;
+    --yleaf-data) YLEAF_DATA="$2"; shift 2 ;;
     --no-auto-clade) AUTO_CLADE=0; shift ;;
     --clade-prefix) CLADE_PREFIX="$2"; AUTO_CLADE=0; shift 2 ;;
     --markers-hg38) MARKERS_HG38="$2"; shift 2 ;;
@@ -122,6 +126,11 @@ for threshold in "$MIN_GQ" "$MIN_DP"; do
     *[!0-9]*) echo "ERROR: --min-gq and --min-dp must be nonnegative integers" >&2; exit 1 ;;
   esac
 done
+
+if [ -n "$YLEAF_DATA" ] && { [ -z "$VERIFIED_PANEL" ] || [ "$AUTO_CLADE" -ne 1 ]; }; then
+  echo "ERROR: --yleaf-data requires --verified-panel and automatic ranking" >&2
+  exit 1
+fi
 
 if [ -n "$VERIFIED_PANEL" ]; then
   if [ "$ALLOW_UNAUDITED" -eq 1 ] || [ "$EXPLICIT_GFF3" -eq 1 ]; then
@@ -306,6 +315,9 @@ rank_branch() {
   dataset=$2
   if [ "$AUTO_CLADE" -eq 1 ]; then
     set -- --auto-clade
+    if [ -n "$YLEAF_DATA" ]; then
+      set -- "$@" --yleaf-data "$YLEAF_DATA" --assembly "$dataset" --crosswalk "$OUT_DIR/verified.crosswalk.tsv"
+    fi
   else
     set -- --clade-prefix "$CLADE_PREFIX"
   fi
@@ -325,16 +337,27 @@ fi
     f="${OUT_DIR}/${p}"
     [ -f "$f" ] || continue
     ds="${p%.paths.tsv}"
-    awk -v d="$ds" 'BEGIN{FS=OFS="\t"} NR==1{next} ($2+0)>0 {print d,$0}' "$f" \
+    awk -v d="$ds" 'BEGIN{FS=OFS="\t"} NR==1{next} ($2+0)>0 && ($3+0)>0 {print d,$0}' "$f" \
       | sed -n '1,30p'
   done
 } > "${OUT_DIR}/top_paths.tsv"
 
 summarize_branch() {
-  # Read the ranker's decision even for a manual prefix with no candidates.
   awk -F '\t' -v b="$1" '
-    $2 == 1 {print b"\tselected_clade\t"$1; n++}
-    END {if (n != 1) exit 1}
+    BEGIN {OFS="\t"; clade=path=score=derived="."}
+    NR==1 {next}
+    NR==2 {reason=$8; ties=$9; topology=$11}
+    $2 == 1 {clade=$1; path=$10; score=$7; derived=$5; n++}
+    END {
+      if (!reason || n != (reason=="resolved")) exit 1
+      print b,"selected_clade",clade
+      print b,"selected_path",path
+      print b,"ranking_decision",reason
+      print b,"ranking_topology",topology
+      print b,"score_tie_size",ties
+      print b,"path_score",score
+      print b,"derived_votes",derived
+    }
   ' "$OUT_DIR/$2.clades.tsv"
   awk -v b="$1" '
     /^  (total_markers|derived|ancestral|nocall|filtered|ambiguous|other|unknown):/ {

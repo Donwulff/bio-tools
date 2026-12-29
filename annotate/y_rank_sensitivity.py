@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare four automatic ranking rules on fixed, matched hg38 and hs1 calls."""
+"""Compare path selection and historical pooled scores on matched hg38 and hs1 calls."""
 from __future__ import annotations
 
 import argparse
@@ -12,6 +12,7 @@ from typing import NamedTuple
 
 from compare_marker_status_sets import compare_pair, load_rows
 import marker_crosswalk as crosswalk
+import y_branch_score as branch
 from marker_provenance import (DigestWriter, assert_unchanged, companion_path, fingerprint,
                                protect_outputs, snapshot, verify_companion, write_json)
 from marker_schema import CALLABLE
@@ -116,6 +117,7 @@ COUNTS = ["callable_rows", "callable_loci", "voting_loci", "multi_clade_loci"]
 LEADER = ["score", "score_tie_size", "evidence_tie_size"]
 SUMMARY = (CONTEXT + COUNTS + ["selected_clade"] + ["clade_" + c for c in LEADER]
            + ["top_candidate"] + ["candidate_" + c for c in LEADER])
+SUMMARY += ["decision", "derived_votes", "ancestral_votes", "pooled_first", "pooled_candidate"]
 SCORES = CONTEXT + ["level", "clade", *Rank._fields, "score_delta", "rank_delta"]
 
 
@@ -143,7 +145,29 @@ def report(build, counts, models, summary, scores):
                     record("candidate", root, row)
                     if root == clades[0].label and row.rank == 1:
                         leaders = clades[0].leader() + row.leader()
-            summary.writerow(context + [counts[k] for k in COUNTS] + leaders)
+            # Preserve the old score ordering for diagnosis, never as a placement.
+            first, candidate = leaders[0], leaders[4]
+            leaders[0] = leaders[4] = "."
+            summary.writerow(context + [counts[k] for k in COUNTS] + leaders +
+                             ["historical", ".", ".", first, candidate])
+
+
+def path_report(build, rows, paths, counts, summary, scores):
+    evidence = list(branch.observations(rows, paths))
+    for weights, discount in (("default", DEAM_WEIGHT), ("equal", NORMAL_WEIGHT)):
+        decision = branch.decide(((s, r[12]) for s, r in evidence), discount, NORMAL_WEIGHT, ANCESTRAL_WEIGHT)
+        context = [build, "path", weights]
+        for i, item in enumerate(decision.paths, 1):
+            scores.writerow(context + ["path" if item.eligible else "ineligible", item.clade,
+                            item.label, i, f"{item.score:.3f}", item.derived, item.ancestral,
+                            decision.tied if item.eligible and item.score == decision.paths[0].score else ".",
+                            ".", ".", "."])
+        winner = decision.winner
+        top = [f"{winner.score:.3f}" if winner else ".", decision.tied, "."]
+        summary.writerow(context + [counts["callable_rows"], counts["callable_loci"], len(evidence), 0,
+                         winner.clade if winner else ".", *top, winner.label if winner else ".", *top,
+                         decision.reason, winner.derived if winner else ".", winner.ancestral if winner else ".",
+                         ".", "."])
 
 
 def analyze(args):
@@ -154,6 +178,8 @@ def analyze(args):
         inputs[build + "_manifest"] = companion_path(table)
         if inputs[build + "_manifest"] is None:
             raise ValueError("use resolver .marker_status.tsv tables with their companions")
+    if args.yleaf_data:
+        inputs.update({"yleaf_" + p.name: p for p in branch.yleaf_files(args.yleaf_data)})
     outputs = {name: Path(f"{args.out_prefix}.{name}.tsv") for name in ("summary", "scores")}
     manifest = Path(f"{args.out_prefix}.provenance.json")
     paths = [*outputs.values(), manifest]
@@ -188,6 +214,7 @@ def analyze(args):
         if left[key][6:8] != right[key][6:8]:
             raise ValueError(f"mismatched HG/ISOGG labels for {key[0]}")
     pair = compare_pair("hg38", "hs1", left, right, set(left), args.allow_reverse_complement)
+    paths = branch.matched_paths(args.yleaf_data, verified) if args.yleaf_data else None
     results = {b: tally(rows.values()) for b, rows in tables.items()}
     for path, identity in before.items():
         assert_unchanged(path, identity)
@@ -198,9 +225,10 @@ def analyze(args):
         writers[0].writerow(SUMMARY)
         writers[1].writerow(SCORES)
         for build, (counts, models) in results.items():
+            path_report(build, tables[build].values(), paths, counts, *writers)
             report(build, counts, models, *writers)
     write_json(manifest, {
-        "schema": "bio-tools.rank-sensitivity/v1", "inputs": records,
+        "schema": "bio-tools.rank-sensitivity/v2", "topology": "yleaf" if paths is not None else "labels", "inputs": records,
         "settings": settings["hs1"], "pairwise": pair,
         "allow_reverse_complement": args.allow_reverse_complement,
         "weights": {"normal": NORMAL_WEIGHT, "deam": DEAM_WEIGHT, "ancestral": ANCESTRAL_WEIGHT},
@@ -215,6 +243,7 @@ def main():
                             help=f"matched {build} .marker_status.tsv with resolver companion")
     parser.add_argument("--crosswalk", type=Path, required=True,
                         help="second audit (verified.crosswalk.tsv) with its companion")
+    parser.add_argument("--yleaf-data", type=Path, help="frozen Yleaf directory for explicit path selection")
     parser.add_argument("--out-prefix", type=Path, required=True,
                         help="fresh prefix for .summary.tsv, .scores.tsv and .provenance.json")
     parser.add_argument("--allow-reverse-complement", action="store_true",

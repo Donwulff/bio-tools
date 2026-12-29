@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 import y_rank_sensitivity as sensitivity
+import y_branch_score as branch
 
 
 HERE = Path(__file__).resolve().parent
@@ -60,8 +61,8 @@ class RankingTest(unittest.TestCase):
         other = marker(2, "M2", "R")
         original = [marker(1, "M1", "G"), other]
         swapped = [marker(1, "M1", "G", "T", "C", "C"), other]
-        self.assertEqual(next(iter(self.rank(original, "--auto-clade"))), "R-M2")
-        self.assertEqual(next(iter(self.rank(swapped, "--auto-clade"))), "G-M1")
+        self.assertEqual(self.rank(original, "--auto-clade"), {})
+        self.assertEqual(next(iter(self.rank(swapped, "--auto-clade"))), "G")
         opts = ("--auto-clade", "--deam-derived-weight", "1")
         self.assertEqual(self.rank(original, *opts), self.rank(swapped, *opts))
 
@@ -85,38 +86,83 @@ class RankingTest(unittest.TestCase):
         self.assertEqual(a["G-M1"], b["G-M1"])
         self.assertEqual(next(iter(b)), "G2")
 
-    def test_auto_and_explicit_prefixes_expand_the_same_hierarchy(self):
+    def test_only_direct_ancestors_and_the_endpoint_contribute(self):
         for prefix in ("R", "I", "G"):
-            with self.subTest(prefix=prefix):
-                rows = [marker(1, "M1", prefix + "1a2-M1"), marker(2, "M2", prefix + "1a3")]
-                explicit = self.rank(rows, "--clade-prefix", prefix)
-                self.assertEqual(next(iter(explicit)), prefix + "1a")
-                self.assertEqual(self.rank(rows, "--auto-clade"), explicit)
-                self.assertEqual(self.rank(rows, "--clade-prefix", "J", "--auto-clade"), explicit)
+            rows = [marker(1, "M1", prefix+"1a"), marker(2, "M2", prefix+"1a2"),
+                    marker(3, "M3", "H")]
+            rows.extend(marker(i, "S"+str(i), prefix+"1a20", status="ancestral") for i in range(4, 50))
+            result = self.rank(rows, "--auto-clade")
+            self.assertEqual(list(result), [prefix+"1a2", prefix+"1a"])
+            self.assertEqual(result[prefix+"1a2"]["score"], "1.000")
+            self.assertEqual(result[prefix+"1a2"]["ancestral_total"], "0")
+            rows[0][-2] = "ancestral"
+            self.assertEqual(list(self.rank(rows, "--auto-clade")), ["H"])
 
-    def test_auto_report_counts_candidates_rows_and_sites_separately(self):
+    def test_auto_report_counts_distinct_loci_and_ignores_nocall_weight(self):
         rows = [marker(1, "M1", "R1a", isogg="R1a"), marker(1, "M2", "R1a"),
                 marker(2, "M3", "R", status="ancestral"),
                 marker(3, "M4", "R", status="filtered"), marker(4, "M5", "G")]
         report = self.report(rows, "--auto-clade", "--nocall-weight", "2")
-        self.assertEqual(report["R"], dict(clade="R", selected="1", callable_rows="3",
-                         callable_loci="2", derived_votes="8", ancestral_votes="2", vote_score="2.000"))
-        self.assertEqual(report["G"]["selected"], "0")
-        self.assertEqual(report["G"]["vote_score"], "1.000")
+        self.assertEqual(report["R"]["derived_votes"], "1")
+        self.assertEqual(report["R"]["vote_score"], "-0.500")
+        self.assertEqual(report["G"]["selected"], "1")
+        self.assertEqual(report["G"]["vote_score"], "0.500")
 
-    def test_auto_winner_uses_symmetric_expansion_and_preserves_tie_break(self):
-        rows = [marker(1, "M1", "R1a"), marker(2, "M2", "G1a")]
-        for options in ([], ["--clade-prefix", "R"]):
-            report = self.report(rows, "--auto-clade", *options)
-            self.assertEqual(report["R"]["vote_score"], report["G"]["vote_score"])
-            self.assertEqual(report["R"]["selected"], "1")
+    def test_unresolved_outputs_have_no_selected_clade_or_path(self):
+        for rows, reason in [
+            ([], "no_callable_path"),
+            ([marker(1, "M1", "R", status="nocall")], "no_callable_path"),
+            ([marker(1, "M1", "M241", isogg="J")], "no_callable_path"),
+            ([marker(1, "M1", "G", status="ancestral")], "no_derived"),
+            ([marker(1, "M1", "R1"), marker(2, "M2", "R", status="ancestral")], "nonpositive"),
+            ([marker(1, "M1", "R1"), marker(2, "M2", "G1")], "tie"),
+            ([marker(1, "M1", "R1a"), marker(2, "M2", "R1b")], "tie"),
+        ]:
+            with self.subTest(reason=reason):
+                report = self.report(rows, "--auto-clade", "--nocall-weight", "2")
+                self.assertEqual({r["selected"] for r in report.values()}, {"0"})
+                self.assertEqual({r["decision"] for r in report.values()}, {reason})
+                self.assertEqual(len((self.root / "paths.tsv").read_text().splitlines()), 1)
 
-    def test_manual_report_handles_subclade_and_empty_ranking_without_votes(self):
+    def test_manual_report_does_not_claim_a_winner(self):
         rows = [marker(1, "M1", "R1a"), marker(2, "M2", "G1a")]
         for prefix, n in (("R1", "1"), ("I", "0")):
-            report = self.report(rows, "--clade-prefix", prefix)
-            self.assertEqual(report, {prefix: dict(clade=prefix, selected="1", callable_rows=n,
-                             callable_loci=n, derived_votes=".", ancestral_votes=".", vote_score=".")})
+            row = self.report(rows, "--clade-prefix", prefix)[prefix]
+            self.assertEqual((row["selected"], row["decision"], row["callable_loci"]), ("0", "manual", n))
+
+    def test_explicit_topology_does_not_pool_siblings_or_promote_an_unsupported_child(self):
+        def score(state):
+            calls = [(branch.Site(("root", "A"), False), "derived"),
+                     (branch.Site(("root", "A", "B"), False), state)]
+            calls += [(branch.Site(("root", "X"), False), "ancestral")] * 10
+            return branch.decide(calls)
+        self.assertEqual(score("ancestral").winner.label, "A")
+        self.assertEqual(score("derived").winner.label, "B")
+        self.assertEqual(score("derived").winner.score, 2)
+        self.assertEqual(score("nocall").winner.label, "A")
+        self.assertEqual(branch.decide([(branch.Site(("A",), False), "derived")], normal=0).reason,
+                         "nonpositive")
+
+    def test_explicit_empty_mapping_never_borrows_a_label(self):
+        rows = [marker(1, "M1", "R")]
+        self.assertEqual(list(branch.observations(rows, {})), [])
+        self.assertEqual(branch.label_path("G2a-L1", "G2a"), ("G", "G2", "G2a", "G2a-L1"))
+        self.assertFalse(branch.label_path("R1a", "R1b"))
+        self.assertFalse(branch.label_path("BT", "unknown"))
+
+    def test_local_tree_uses_defining_markers_and_blocks_contradicted_descendants(self):
+        (self.root / "tree.tsv").write_text(
+            "node\tparent\tstatus\tdefining\tequivalent\tevidence\n"
+            "G\t-\tpublished\tROOT\t-\t.\n"
+            "G-A\tG\tpublished\tA1,A2\tEQ\t.\n"
+            "G-B\tG\tpublished\tB1,B2,B3\t-\t.\n")
+        opts = ("--auto-clade", "--tree", "tree.tsv")
+        rows = [marker(1, "A1", "J", alt="G"), marker(2, "A2", "J", alt="G"),
+                marker(3, "B1", "J", status="ancestral"), marker(4, "B2", "J", status="ancestral"),
+                marker(5, "B3", "J", status="ancestral"), marker(6, "EQ", "J", status="ancestral")]
+        self.assertEqual(self.rank(rows, *opts)["G-A"]["score"], "2.000")
+        rows.append(marker(7, "ROOT", "J", status="ancestral"))
+        self.assertEqual(self.report(rows, *opts)["G"]["decision"], "tree_conflict")
 
     def test_report_cannot_overwrite_input_or_rankings(self):
         for name in ("input.tsv", "paths.tsv"):
@@ -130,19 +176,17 @@ class RankingTest(unittest.TestCase):
         rows = [marker(1, "M1", "G1a"), marker(2, "M2", "R2", "C", "G"),
                 marker(2, "M3", "R2", "C", "G"), marker(3, "M4", "R", status="ancestral"),
                 marker(4, "M5", "G2", status="nocall"), marker(5, "M6", "R1", status="filtered")]
-        _, models = sensitivity.tally(rows)
-        candidate = models["candidate"]
-        for weight in (0.5, 1):
-            options = ("--auto-clade", "--deam-derived-weight", str(weight))
-            clades = self.report(rows, *options)
-            runs = list(sensitivity.ranking(candidate.clades, weight))
-            self.assertEqual(clades[runs[0].label]["selected"], "1")
-            for entry in runs:
-                self.assertEqual(float(clades[entry.label]["vote_score"]), entry.score)
-            paths = self.rank(rows, *options)
-            ranked = list(sensitivity.ranking(candidate.paths[runs[0].label], weight))
-            self.assertEqual(list(paths), [r.label for r in ranked])
-            self.assertEqual([float(r["score"]) for r in paths.values()], [r.score for r in ranked])
+        summary, scores = io.StringIO(), io.StringIO()
+        counts, _ = sensitivity.tally(rows)
+        sensitivity.path_report("hg38", rows, None, counts, csv.writer(summary), csv.writer(scores))
+        entries = csv.DictReader(io.StringIO(summary.getvalue()), fieldnames=sensitivity.SUMMARY)
+        for weight, entry in zip((0.5, 1), entries, strict=True):
+            report = self.report(rows, "--auto-clade", "--deam-derived-weight", str(weight))
+            self.assertEqual(entry["decision"], "resolved")
+            winner = report[entry["selected_clade"]]
+            self.assertEqual(winner["selected"], "1")
+            self.assertEqual(winner["vote_score"], entry["clade_score"])
+            self.assertEqual(winner["path"], entry["top_candidate"])
 
 
 class SensitivityTest(unittest.TestCase):
@@ -184,7 +228,8 @@ class SensitivityTest(unittest.TestCase):
 
     def test_deltas_compare_to_candidate_default_even_after_a_winner_change(self):
         summary, scores = self.reports([marker(1, "M1", "G2"), marker(2, "M2", "R")])
-        self.assertEqual([r["selected_clade"] for r in summary], ["G", "G", "R", "R"])
+        self.assertEqual([r["pooled_first"] for r in summary], ["G", "G", "R", "R"])
+        self.assertEqual({r["selected_clade"] for r in summary}, {"."})
         self.assertEqual(summary[-1]["clade_evidence_tie_size"], "2")
         changes = [(r["score_delta"], r["rank_delta"]) for r in scores
                    if r["label"] == "R" and r["level"] == "clade"]

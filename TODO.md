@@ -47,8 +47,9 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
     now cover swaps, complements, aliases and clade expansion. The summary records each
     selected clade. [Four scoring rules](annotate/README.md#y_rank_sensitivitypy) were
     compared on fixed calls. The [899-tip control](RUNLOG.md#2026-12-30---bigtree-scoring-stress-test)
-    exposed sparse clades winning with zero derived votes. Surface this in summaries
-    before pursuing the [independent validation plan](SITUATION.md#next-work-in-order)
+    exposed sparse clades winning with zero derived votes. [Path scoring](RUNLOG.md#2026-12-30---path-scoring-replay)
+    now requires positive support and reports unresolved cases separately. Review
+    mapping coverage, follow the [independent validation plan](SITUATION.md#next-work-in-order)
     and preserve the [frozen baseline](SETUP.md#frozen-comparison-baseline).
     Extend comparator freshness and schema checks to other drivers. Separate descriptive
     label/marker scores from topology-based placement. Do not present DP sums as supporting-molecule

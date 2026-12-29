@@ -316,12 +316,17 @@ class CrosswalkTest(unittest.TestCase):
         with (self.root / "trial.summary.tsv").open() as f:
             rows = {(r["assembly"], r["unit"], r["weights"]): r
                     for r in csv.DictReader(f, delimiter="\t")}
-        self.assertEqual(len(rows), 8)
+        self.assertEqual(len(rows), 12)
         for build, weight in (("hg38", 1), ("hs1", 0.5)):
             for unit, votes in (("candidate", 6), ("locus", 1)):
                 for policy, w in (("default", weight), ("equal", 1)):
                     row = rows[build, unit, policy]
-                    self.assertEqual(row["selected_clade"], "R")
+                    self.assertEqual(row["selected_clade"], ".")
+                    self.assertEqual(row["pooled_first"], "R")
+                    decision = rows[build, "path", policy]
+                    self.assertEqual(decision["selected_clade"], "R")
+                    self.assertEqual(decision["derived_votes"], "1")
+                    self.assertEqual(decision["decision"], "resolved")
                     self.assertEqual((row["callable_rows"], row["callable_loci"]), ("2", "1"))
                     self.assertEqual(float(row["clade_score"]), votes * w)
         meta = json.loads((self.root / "trial.provenance.json").read_text())
@@ -355,7 +360,7 @@ class CrosswalkTest(unittest.TestCase):
     def test_driver_filters_before_auto_clade_and_ranking_and_checks_native_blocks(self):
         from test_liftover_batch import FAKE_JAVA
 
-        # Identity backend. The requested but unmapped R marker would dominate
+        # Identity backend. The requested but unmapped R marker would tie in
         # auto-clade selection if the driver ranked the raw table.
         fake = self.root / "picard"
         fake.write_text(f"#!{sys.executable}\n" + FAKE_JAVA)
@@ -376,7 +381,7 @@ class CrosswalkTest(unittest.TestCase):
             "chrY\t2\tKEEP\tC\tG\t.\tPASS\tAA=C;HG=G\n"
             "chrY\t2\tALIAS\tC\tG\t.\tPASS\tAA=C;HG=G\n"
             "chrY\t3\tLOW\tG\tA\t.\tPASS\tAA=G;HG=G\n"
-            "chrY\t4\tDROP\tT\tC\t.\tPASS\tAA=T;HG=R1a2b3c4d5>R6>R7>R8>R9\n")
+            "chrY\t4\tDROP\tT\tC\t.\tPASS\tAA=T;HG=R1a2b3c4d5\n")
         pysam.tabix_compress(str(self.root / "sites.vcf"), str(self.root / "sites.vcf.gz"))
         header += "\tFORMAT\tSYNTHETIC\n"
         (self.root / "sample.vcf").write_text(header +
@@ -400,19 +405,21 @@ class CrosswalkTest(unittest.TestCase):
             with (self.root / name / "summary.tsv").open() as f:
                 metrics = {(r["branch"], r["metric"]): r["value"]
                            for r in csv.DictReader(f, delimiter="\t")}
-            selected = {"matched run": "G", "raw": "R", "manual": "I1"}[name]
+            selected = {"matched run": "G", "raw": ".", "manual": "."}[name]
             self.assertEqual(metrics["global", "configured_clade_prefix"],
                              "I1" if name == "manual" else "J")
             for branch in ("hs1", "hg38_lifted_sample"):
                 self.assertEqual(metrics[branch, "selected_clade"], selected)
                 self.assertEqual(metrics[branch, "filtered"], "1")
+                self.assertEqual(metrics[branch, "ranking_decision"],
+                                 {"matched run": "resolved", "raw": "tie", "manual": "manual"}[name])
             if name == "matched run":
                 self.assertNotIn(("hg38_lifted_sample_gff3", "selected_clade"), metrics)
             else:
                 self.assertEqual(metrics["hg38_lifted_sample_gff3", "selected_clade"],
-                                 "I1" if name == "manual" else "G")
+                                 "." if name == "manual" else "G")
         out = self.root / "matched run"
-        self.assertIn("R1a2b3c4d5", (self.root / "raw/top_paths.tsv").read_text())
+        self.assertNotIn("R1a2b3c4d5", (self.root / "raw/top_paths.tsv").read_text())
         self.assertTrue((self.root / "raw/hg38_gff3.paths.tsv").exists())
         self.assertIn("unaudited", (self.root / "raw/summary.tsv").read_text())
         self.assertFalse((out / "hg38_gff3.paths.tsv").exists())
@@ -420,7 +427,7 @@ class CrosswalkTest(unittest.TestCase):
         self.assertNotIn("R1a", (out / "top_paths.tsv").read_text())
         for b in crosswalk.BUILDS:
             ranking = (out / (b + ".paths.tsv")).read_text()
-            self.assertIn("G-KEEP", ranking)
+            self.assertIn("G\t1.000\t1", ranking)
             self.assertNotIn("DROP", ranking)
         with (out / "verified-comparison.matrix.tsv").open() as handle:
             rows = {r["ID"]: r for r in csv.DictReader(handle, delimiter="\t")}
