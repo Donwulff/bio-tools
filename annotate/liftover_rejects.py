@@ -11,7 +11,7 @@ import subprocess
 import zlib
 
 from liftover_backend import Backend
-from marker_provenance import (assert_unchanged, fingerprint, protect_outputs, snapshot,
+from marker_provenance import (assert_unchanged, fingerprint, protect_outputs, same_bytes, snapshot,
                                unique_object, valid_fingerprint, write_json)
 
 
@@ -144,10 +144,6 @@ def lift_vcf(kind, backend, source, chain, ref, lifted, rejected, run, source_in
     return accepted, rejects
 
 
-def _same_bytes(record, actual):
-    return valid_fingerprint(record) and all(record[k] == actual[k] for k in ("size_bytes", "sha256"))
-
-
 def _key(kind, chrom, pos, vid, ref, alt):
     # Sample status has no VCF ID column for the variant itself. Require
     # uniqueness in the source, even across records with different VCF IDs.
@@ -201,9 +197,9 @@ def read_evidence(source, rejected, resolver, rows, key_mode):
     if not valid_fingerprint(data.get("chain")) or (
             data["accepted"]["records"] + data["rejected"]["records"] != data["source"]["records"]):
         raise ValueError("invalid liftover chain binding or record conservation")
-    if not _same_bytes(binding, data["source"]) or not _same_bytes(data["source"], fingerprint(source)):
+    if not same_bytes(binding, data["source"]) or not same_bytes(data["source"], fingerprint(source)):
         raise ValueError("liftover source does not match resolver and run bindings")
-    if not _same_bytes(data["rejected"], fingerprint(rejected)):
+    if not same_bytes(data["rejected"], fingerprint(rejected)):
         raise ValueError("reject file does not match run binding")
 
     # Retain only selected keys with a reject. The source scan rules out

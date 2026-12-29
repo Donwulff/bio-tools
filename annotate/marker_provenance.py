@@ -164,6 +164,10 @@ def valid_fingerprint(record):
             and re.fullmatch(r"[0-9a-f]{64}", record["sha256"]) is not None)
 
 
+def same_bytes(record, actual):
+    return valid_fingerprint(record) and all(record[k] == actual[k] for k in ("size_bytes", "sha256"))
+
+
 def verify_companion(table, table_record, panel, column_counts, *, required=False):
     path = companion_path(table)
     if path is None or not (path.exists() or path.is_symlink()):
@@ -183,7 +187,7 @@ def verify_companion(table, table_record, panel, column_counts, *, required=Fals
     if data["schema"] == RESOLVER_SCHEMA and data.get("allele_depth_policy") != AD_POLICY:
         raise ValueError(f"unsupported allele-depth provenance policy: {path}")
     binding = data.get("status_table")
-    if not valid_fingerprint(binding) or any(binding[k] != table_record[k] for k in ("sha256", "size_bytes")):
+    if not same_bytes(binding, table_record):
         raise ValueError(f"status table does not match resolver provenance: {table}")
     observed = data.get("panel")
     if (not isinstance(observed, dict) or type(observed.get("rows")) is not int

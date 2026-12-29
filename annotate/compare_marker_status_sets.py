@@ -20,6 +20,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import marker_crosswalk
 from marker_schema import AD_COLUMNS, CALLABLE, STATUSES, ad_fields, derived_allele
 from liftover_rejects import describe_match, read_evidence, sidecar
 from marker_provenance import (COMPARISON_SCHEMA, DigestWriter, PanelHash, assert_unchanged,
@@ -225,6 +226,10 @@ def main() -> int:
     ap.add_argument("--duplicate-policy", choices=["error", "collapse-identical"], default="error")
     ap.add_argument("--allow-reverse-complement", action="store_true",
                     help="allow complemented single-base marker definitions in ID mode; does not verify the coordinate mapping")
+    ap.add_argument("--crosswalk", type=Path,
+                    help="restrict ID mode to verified chrY SNPs from marker_crosswalk.py (requires resolver companions)")
+    ap.add_argument("--assembly", action="append", default=[], metavar="NAME=BUILD",
+                    help="with --crosswalk, assign every input to hg38 or hs1 by marker coordinates")
     ap.add_argument("--expected-states", help="TSV of ID and expected derived/ancestral state for explicit path QC")
     ap.add_argument("--require-provenance", action="store_true",
                     help="require resolver companions with verified table/definition binding for every input")
@@ -235,6 +240,12 @@ def main() -> int:
     args = ap.parse_args()
     if args.allow_reverse_complement and args.key_mode != "id":
         ap.error("--allow-reverse-complement requires --key-mode id")
+    if args.crosswalk:
+        if args.key_mode != "id" or args.duplicate_policy != "error":
+            ap.error("--crosswalk requires --key-mode id and unique rows")
+        args.require_provenance = True
+    elif args.assembly:
+        ap.error("--assembly requires --crosswalk")
     if not args.out_prefix.strip():
         ap.error("--out-prefix must not be empty")
 
@@ -248,6 +259,9 @@ def main() -> int:
                 raise ValueError(f"input file not found: {p}")
             datasets.append((name, p))
         auxiliary = [Path(p) for p in (args.id_list, args.expected_states) if p]
+        if args.crosswalk:
+            manifest = marker_crosswalk.companion(args.crosswalk)
+            auxiliary.extend([args.crosswalk, manifest])
         reject_inputs = {}
         for name, source, rejected in args.reject_evidence:
             if name not in dict(datasets) or name in reject_inputs:
@@ -258,6 +272,32 @@ def main() -> int:
         auxiliary_records = {str(path): fingerprint(path) for path in auxiliary}
         id_filter = load_id_filter(Path(args.id_list)) if args.id_list else None
         id_re = re.compile(args.id_regex) if args.id_regex else None
+        crosswalk_record = None
+        if args.crosswalk:
+            assemblies = {}
+            for assignment in args.assembly:
+                name, _, build = assignment.partition("=")
+                if name in assemblies or build not in marker_crosswalk.BUILDS:
+                    raise ValueError(f"invalid or duplicate assembly assignment: {assignment!r}")
+                assemblies[name] = build
+            if set(assemblies) != set(dict(datasets)) or set(assemblies.values()) != set(marker_crosswalk.BUILDS):
+                raise ValueError("--crosswalk requires --assembly for every dataset and both hg38 and hs1")
+            verified, audit = marker_crosswalk.read_crosswalk(args.crosswalk, auxiliary_records[str(args.crosswalk)])
+            if id_filter is not None and not id_filter <= verified.keys():
+                raise ValueError("ID list includes markers outside the verified crosswalk")
+            if id_filter is None:
+                id_filter = set(verified)
+            if id_re is not None:
+                id_filter = {m for m in id_filter if id_re.search(m)}
+            if not id_filter:
+                raise ValueError("no verified markers selected")
+            if not args.allow_reverse_complement and any(verified[m]["strand"] == "-" for m in id_filter):
+                raise ValueError("reverse-strand crosswalk markers require --allow-reverse-complement")
+            crosswalk_record = {"table": auxiliary_records[str(args.crosswalk)],
+                                "manifest": auxiliary_records[str(manifest)], "audit": audit,
+                                "assemblies": assemblies, "selected": len(id_filter)}
+            print(f"Crosswalk: selected {len(id_filter)} of {len(verified)} verified IDs "
+                  f"({sum(audit['counts'].values())} requested)", file=sys.stderr)
         rows_by_ds: Dict[str, Rows] = {}
         keys_union: set[Key] = set()
         dataset_provenance = []
@@ -270,6 +310,8 @@ def main() -> int:
                 identities.append((companion, snapshot(companion)))
             rows, collapsed, full_panel, column_counts = load_rows(p, args.key_mode, args.duplicate_policy, id_filter, id_re)
             resolver = verify_companion(p, record, full_panel, column_counts, required=args.require_provenance)
+            if args.crosswalk:
+                marker_crosswalk.check_dataset(name, assemblies[name], resolver, rows, id_filter, verified, audit)
             if resolver["state"] == "missing_legacy":
                 print(f"WARN: no resolver provenance for {name}; source catalogue is unverified", file=sys.stderr)
             if collapsed:
@@ -314,7 +356,7 @@ def main() -> int:
         for path, identity in identities:
             assert_unchanged(path, identity)
         outputs["matrix"].parent.mkdir(parents=True, exist_ok=True)
-    except (ValueError, OSError, re.error, EOFError, zlib.error) as exc:
+    except (ValueError, OSError, re.error, EOFError, zlib.error, csv.Error) as exc:
         raise SystemExit(f"ERROR: {exc}") from None
 
     matrix_path, summary_path = outputs["matrix"], outputs["summary"]
@@ -330,6 +372,8 @@ def main() -> int:
         header.extend(f"{name}.{field}" for field in AD_COLUMNS)
     for name, (kind, _) in reject_matches.items():
         header.append(f"{name}.{kind}_source_reject")
+    if args.crosswalk:
+        header.append("crosswalk_strand")
 
     with DigestWriter(matrix_path) as out:
         w = csv.writer(out, delimiter="\t")
@@ -357,6 +401,8 @@ def main() -> int:
                 row.extend(ad_fields(rows_by_ds[name].get(key)))
             for name, evidence in reject_matches.items():
                 row.append(describe_match(evidence, rows_by_ds[name].get(key)))
+            if args.crosswalk:
+                row.append(verified[key[0]]["strand"])
             w.writerow(row)
     report_records["matrix"] = out.description()
 
@@ -402,7 +448,9 @@ def main() -> int:
         assert_unchanged(path, identity)
     write_json(outputs["provenance"], {
         "schema": COMPARISON_SCHEMA,
-        "scope": "input/output byte binding and selected marker panels; not identity or accuracy validation",
+        "crosswalk": crosswalk_record,
+        "scope": ("verified chrY SNP panel against supplied resources, not accuracy or sample identity"
+                  if crosswalk_record else "input/output byte binding and selected marker panels; not identity or accuracy validation"),
         "selection": {"key_mode": args.key_mode, "duplicate_policy": args.duplicate_policy,
                       "allow_reverse_complement": args.allow_reverse_complement,
                       "id_regex": args.id_regex, "require_provenance": args.require_provenance,
