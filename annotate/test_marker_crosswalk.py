@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 
+import check_marker_flanks as flanks
 import marker_crosswalk as crosswalk
 from marker_provenance import fingerprint
 
@@ -61,6 +62,39 @@ class ChainTest(unittest.TestCase):
                     FORWARD.replace("2 1 2", "0 1 2"), FORWARD + "1\n"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.hits(bad)
+
+
+class FlankTest(unittest.TestCase):
+    def check(self, hg="AATTG", hs="CAATT", source=("T", "A", "T"), target=("A", "T", "A")):
+        panels = {"hg38": {"M": ("chrY", "3", *source)}, "hs1": {"M": ("chrY", "3", *target)}}
+        return next(flanks.audit({"M"}, panels, {"hg38": hg, "hs1": hs}, 2))
+
+    def test_strand_from_context_even_for_palindromic_snps_and_reference_swaps(self):
+        self.assertEqual(self.check()[1:4], ["supported", "-", "match"])
+        self.assertEqual(self.check("AACTG", "CAGTT", ("C", "G", "C"),
+                                    ("G", "C", "G"))[1:4], ["supported", "-", "match"])
+        self.assertEqual(self.check(target=("A", "T", "T"))[1:4],
+                         ["allele_mismatch", "-", "ancestral_mismatch"])
+        self.assertEqual(self.check(hs="AAATG", target=("A", "T", "T"))[1:4],
+                         ["supported", "+", "match"])
+
+    def test_overlapping_opposite_and_symmetric_hits(self):
+        counts, _ = flanks.scan("AAAAAA", {("AA", "AA")}, 2)
+        self.assertEqual(counts[("AA", "AA")], 2)
+        for build, seq in (("hg38", "AATTGNCANTT"), ("hs1", "CAATTNAANTG")):
+            row = self.check(**{"hg" if build == "hg38" else "hs": seq})
+            self.assertEqual(row[1], "multiple_hits_" + build)
+            self.assertEqual(row[6 if build == "hg38" else 7], 2)
+        row = self.check(hg="AATTT", hs="AAATT")
+        self.assertEqual(row[1:3], ["symmetric_flanks", "."])
+        self.assertEqual(row[6:], [1, 1])
+
+    def test_no_support_for_incomplete_inconsistent_or_displaced_windows(self):
+        for hs, reason in [("CAAT", "incomplete_flanks"), ("NAATT", "incomplete_flanks"),
+                           ("CATTT", "ref_mismatch"), ("CCATT", "no_hit"),
+                           ("CCATTNCAATT", "coordinate_mismatch")]:
+            with self.subTest(hs=hs):
+                self.assertEqual(self.check(hs=hs)[1:3], [reason + "_hs1", "."])
 
 
 class DriverModeTest(unittest.TestCase):
@@ -159,6 +193,30 @@ class CrosswalkTest(unittest.TestCase):
 
     def stale_aa(self):
         self.hs[2:] = [(11, "PAL", "A", "T", "T"), (12, "REV", "C", "T", "G")]
+
+    def test_flank_cli_independent_of_chains_binds_inputs_and_preserves_audit(self):
+        args = ["check_marker_flanks", "--id-list", "ids", "--out", self.table]
+        self.ids.write_text("MISSING\nPAL\nDUP\n")
+        for build, sequence, ref, alt in [("hg38", "aattg", "T", "A"), ("hs1", "caatt", "A", "T")]:
+            fasta = self.root / (build + ".fasta")
+            fasta.write_text(">chrY\n" + sequence + "\n")
+            pysam.faidx(str(fasta))
+            vcf = self.root / (build + ".vcf")
+            line = f"chrY\t3\tPAL\t{ref}\t{alt}\t.\tPASS\tAA={ref}\n"
+            vcf.write_text(HEADER + "\n" + line + line.replace("PAL", "DUP") * 2)
+            args.extend(["--ref-" + build, fasta, "--markers-" + build, vcf])
+        self.assertIn("positive", self.run_tool(*args, "--width", "0", ok=False))
+        self.run_tool(*args, "--width", "2")
+        with self.table.open() as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual([(r["id"], r["result"], r["strand"]) for r in rows],
+                         [("DUP", "duplicate_hg38", "."), ("MISSING", "absent_hg38", "."),
+                          ("PAL", "supported", "-")])
+        meta = json.loads(crosswalk.companion(self.table).read_text())
+        self.assertEqual(meta["width"], 2)
+        self.assertEqual(meta["table"]["sha256"], fingerprint(self.table)["sha256"])
+        self.assertEqual(meta["inputs"]["markers_hs1"], fingerprint(vcf))
+        self.assertIn("fresh", self.run_tool(*args, ok=False))
 
     def test_matched_panel_corrects_retained_aa_and_reaudits_both_catalogues(self):
         self.stale_aa()

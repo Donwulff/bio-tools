@@ -17,6 +17,7 @@ were not rerun or changed.
 | December 29 follow-up | [Matched rankings](annotate/LIFTOVER.md#rank-a-matched-panel) in `9223eb0`. Both backends selected 2,709 of 2,806 public IDs after 39 AA corrections. See the [run ledger](RUNLOG.md#2026-12-29---matched-marker-panels-and-rankings) for exclusions, synthetic controls and reproduction steps. |
 | December 29 ranking review | Automatic selection now expands every clade from its own root. [Per-branch reports](annotate/README.md#reading-the-clade-report) distinguish candidate votes, callable rows and loci. See the [sensitivity results](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting) and [frozen backend versions](SETUP.md#frozen-comparison-baseline). |
 | December 29 scoring comparison | [Fixed-call results](RUNLOG.md#2026-12-29---fixed-call-scoring-comparison) and [comparison tool](annotate/README.md#y_rank_sensitivitypy) separate weighting, counting and ties. No defaults changed. |
+| December 29 reverse controls | [Chain-independent strand check](annotate/README.md#check_marker_flankspy) and [677-site synthetic comparison](RUNLOG.md#2026-12-29---reverse-strand-controls) include A/T, C/G, missing calls and deliberate conflicts. The tested Yleaf T2T table retained hg38 alleles. Five YBrowse ancestry conflicts remain unresolved. |
 
 Use **`--verified-panel panel.ids`** for cross-assembly rankings. It selects and rechecks
 the catalogues before resolving calls and choosing a clade. The [driver now requires
@@ -31,14 +32,17 @@ The four scoring combinations have been compared on fixed calls. A shared winner
 reflect a lexical tie-break. Review both tie columns and the number of voting loci
 before interpreting agreement. Preserve the existing scoring defaults.
 
-1. **Extend independent controls.** All 156 sites shared with Yleaf were forward-strand.
-   Find independently oriented reverse SNPs, including A/T or C/G, and test missing and
-   conflicting calls. Record the source of each orientation, excluded sites and callable
-   denominators. Keep synthetic reverse controls separate from independent evidence.
-2. **Benchmark scoring on independent evidence.** The synthetic pathPhynder tree tests
+1. **Benchmark scoring on independent evidence.** The synthetic pathPhynder tree tests
    the interface. Define a trusted topology, expected paths, comparable evidence on
    both builds and tie handling before inspecting results. Compare the four rules
    without tuning on the evaluation samples. Track disagreements and missingness.
+   First identify a public benchmark with expected paths established independently
+   of the scoring labels. Document overlaps and exclusions before running it.
+2. **Review unresolved marker definitions.** Seek independent ancestral assignments
+   for M9406, Y8325, YP2257, YP2258 and YP2260. Keep them out of the controls.
+   Recheck Y29390's displaced context and the repeated windows separately. The
+   sequence test establishes orientation only where context is unique. The two
+   YBrowse releases and the tested Yleaf table cannot adjudicate ancestry alone.
 3. **Keep private QC separate.** For a future authorized analysis use the [three-way
    comparison](annotate/LIFTOVER.md#compare-the-verified-panel) on native hs1, lifted
    hg38 and direct hg38 with the same verified panel and thresholds. Compare native
@@ -261,10 +265,10 @@ rule after its outcome is known.
 | FC3, supplement parsing | FC3 repair needs a separate registration/rerun; independent spreadsheet-parser check remains unrecorded |
 | Modern three-way QC | Repeat with identical marker definitions, native gVCF evidence, explicit missingness and trusted expected-path definitions; keep every result external |
 | Liftover tooling | Reference checks, shared discovery/config/backend, standalone process supervision and ordinary-VCF batch preflight/staged publication implemented; tool/resource provenance and other drivers' publication safety remain open, as does gVCF block conversion |
-| Marker comparator | Reciprocal chrY VCF SNP crosswalks implemented alongside callable/expected reports, AD, panel hashes and source rejects. Matched catalogues recover eligible retained AA after a second audit. Independent reverse-strand controls remain open |
+| Marker comparator | Reciprocal chrY VCF SNP crosswalks, callable/expected reports, AD, panel hashes and source rejects. Matched catalogues recover eligible retained AA after a second audit. [Reverse controls](RUNLOG.md#2026-12-29---reverse-strand-controls) check orientation and synthetic states. Independent placement validation remains open. |
 | Marker resolution/quality | Native-reference block lookup, all-state thresholds, source/emitted-panel hashes and status bindings implemented with synthetic tests; matched-panel sample QC and broader allele validation remain pending |
 | Ranking output | Matched mode filters before clade selection. Prefix expansion and branch reporting fixed. Four scoring combinations evaluated on synthetic calls. Independent validation remains open |
-| Novel scan and external callers | `y_novel_scan.py` is still absent; [Yleaf and pathPhynder synthetic controls](RUNLOG.md#external-caller-controls) passed. Real-data placement and installation from scratch remain untested here |
+| Novel scan and external callers | `y_novel_scan.py` is still absent. [Forward Yleaf and pathPhynder controls](RUNLOG.md#external-caller-controls) passed. [Reverse Yleaf controls](RUNLOG.md#deliberate-conflicts-and-omissions) exposed a T2T allele orientation problem in the tested revision. Real-data placement and installation from scratch remain untested here. |
 | Broader analyses | Exomiser/PharmCAT, phenotype review and multi-platform modern integration were discussed, not completed in this record |
 
 The tree tests check code and the local topology's encoded rules. The October review ran

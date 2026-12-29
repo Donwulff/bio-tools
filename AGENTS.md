@@ -123,6 +123,8 @@ In addition to this file:
   `--allow-unaudited-rankings` explicit and never fall back to it. Retain the full audit, original
   marker conversion and rejects. Only a separate re-audited panel may correct a retained source
   AA on a reciprocal reverse SNP. Resolve fresh calls and keep nonreciprocal sites excluded.
+  Use `annotate/check_marker_flanks.py` for a separate sequence orientation check. It cannot
+  replace reciprocal verification or settle conflicting AA in separately sourced catalogues.
   Callable agreement is not accuracy and alias counts are not molecules.
 - Both drivers use `annotate/liftover_rejects.py` for ordinary VCF conversion and reject bindings.
   Match evidence only to the actual source: clean hg38 marker VCF or native hs1 sample VCF

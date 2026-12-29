@@ -37,9 +37,11 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
    companions remain explicitly unverified and old tables do not acquire invented AD.
 9. Marker resolution: interior gVCF lookup and all-state quality filtering are implemented with
    synthetic regressions (`annotate/test_y_haplo_from_markers.py`). Existing sample outputs were
-   not regenerated. Source/emitted-panel hashes and status companions are implemented. Remaining:
-   independent reverse-strand controls beyond the forward-only Yleaf overlap, and
-   matched-panel expected-path QC. Block-indel interpretation remains unsupported.
+   not regenerated. Source/emitted-panel hashes and status companions are implemented.
+   [Reverse controls](RUNLOG.md#2026-12-29---reverse-strand-controls) now cover
+   677 strand-checked sites including 129 A/T or C/G SNPs. Review the five conflicting
+   ancestral assignments separately. Matched-panel expected-path QC remains open.
+   Block-indel interpretation remains unsupported.
 10. Dual-Y requires an [explicit ranking mode](annotate/LIFTOVER.md#rank-a-matched-panel).
     `--verified-panel` filters before ranking. [Sensitivity tests](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
     now cover swaps, complements, aliases and clade expansion. The summary records each

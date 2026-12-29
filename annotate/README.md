@@ -567,6 +567,40 @@ carry an incorrectly oriented ancestral allele. Optional `--panel-prefix` writes
 matched VCFs and rechecks them. Only a separate hs1 catalogue receives eligible reverse
 AA corrections. Run `python3 annotate/test_marker_crosswalk.py` for synthetic regressions.
 
+### check_marker_flanks.py
+
+Check strand from the reference sequences without consulting a chain. This is a
+second check on a requested panel, including A/T and C/G SNPs. Use the same literal
+IDs, marker VCFs and indexed FASTAs as in the [catalogue audit](LIFTOVER.md#audit-existing-catalogues).
+
+```bash
+python3 "$REPO_ROOT/annotate/check_marker_flanks.py" \
+  --id-list "$ANALYSIS_DIR/panel.ids" \
+  --markers-hg38 "$HG38_PANEL" --markers-hs1 "$HS1_PANEL" \
+  --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1" \
+  --width 51 --out "$ANALYSIS_DIR/panel.flanks.tsv"
+```
+
+The tool checks both REF bases and requires complete A/C/G/T flanks in each
+assembly. It takes 51 bases per side by default, omitting the SNP itself. It
+searches both chrY sequences for that hg38 context and its reverse complement,
+counting all overlapping hits regardless of centre base. Each chromosome must
+have one hit at the declared position. A symmetric context cannot resolve strand.
+Only then does the tool use the crosswalk's allele check to compare REF/ALT and AA.
+
+The TSV gives the first failure or `supported` per ID, strand when resolved, allele
+check, 1-based positions and total hits per chromosome. A dot means unavailable.
+For example, `coordinate_mismatch_hs1` here means a unique exact context elsewhere
+on hs1. A nearby sequence difference can prevent any exact hit. The companion
+`<out>.provenance.json` binds the width, input hashes, result counts and TSV bytes.
+Use fresh paths. Budget memory for both chrY strings and reads of both complete
+FASTAs for hashing.
+
+This diagnostic leaves the panel unchanged. The comparator still requires the
+reciprocal chain audit. Uniqueness is limited to the two supplied chrY sequences.
+It cannot establish read mappability, orthology or which ancestral assignment is
+correct. See the [reverse controls and exclusions](../RUNLOG.md#2026-12-29---reverse-strand-controls).
+
 ### compare_marker_status_sets.py
 Comparator for `*.marker_status.tsv` outputs across multiple datasets.
 Useful for side-by-side checks such as:

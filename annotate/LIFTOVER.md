@@ -477,6 +477,12 @@ the original definitions only. Add `--panel-prefix "$ANALYSIS_DIR/verified"` to 
 same matched files described above, then resolve each callset again against its new
 catalogue before comparing or ranking. Never edit a historical status table.
 
+Reserve `--panel-prefix` for an actual hg38-to-hs1 conversion. When comparing
+separately sourced catalogues, omit it. A conflicting AA in another catalogue
+requires evidence of ancestry before any correction. Check orientation separately
+with [exact flanking sequence](README.md#check_marker_flankspy) on the same inputs.
+Preserve both reports, including ambiguous windows and conflicting assignments.
+
 Use the actual sanitized hg38 and accepted hs1 **marker** VCFs from the same completed run.
 Use trusted, compatible FASTAs and chains in the indicated directions. Set the paths explicitly.
 The audit uses pysam and the shared index checks (`.fai`, also `.gzi` for BGZF). Known extended

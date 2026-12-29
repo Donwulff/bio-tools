@@ -2270,8 +2270,8 @@ Intersected the verified panel with Yleaf 4.1.4 (`a2368ea`) files
 the same literal ID, matching ancestral allele and the same two alleles on each build.
 The sorted 156-ID list had SHA-256
 `429993c247ffb67a1f01a027e6b53edb510ea26c9f0b97f560865c90854f3167`.
-**Every shared site was forward-strand.** This leaves reverse AA without independent
-caller validation.
+**Every shared site was forward-strand.** See the later [reverse strand
+controls](#2026-12-29---reverse-strand-controls) for the separate T2T table check.
 
 In ID order, alternate ancestral then derived states, encode each as a build-specific
 haploid VCF call with PASS, QUAL 99, DP 20, GQ 60 and AD 20,0 or 0,20.
@@ -2470,4 +2470,132 @@ Keep the existing defaults until a separate independent benchmark is available.
 
 Validation passed 364 unit tests and 40 tree checks with `sh annotate/run_tests.sh`.
 The documented command reproduced the six-call summary and score files.
+Python compilation, local documentation links and `git diff --check` passed.
+
+## 2026-12-29 - Reverse strand controls
+
+The [earlier Yleaf intersection](#external-caller-controls) was forward only.
+This follow-up checked reverse strand using reference sequence, compared two
+dated marker catalogues and tested synthetic calls with known omissions and
+disagreements. No reads were aligned, no private samples were used and no
+scoring defaults or placements changed.
+
+### Sources and original controls
+
+Reused the [hg38 catalogue, references and chains](#2026-12-29---reciprocal-marker-crosswalks)
+and their chrY FASTA subsets. Added the public [YBrowse hs1 VCF](https://hs1.ybrowse.org/gbrowse2/gff/snps_hs1.vcf.gz)
+(about 17 MB, header dated 2024-09-12, CC-BY-SA Thomas Krahn YSEQ 2022 and
+Moritz Berger 2024). The two YBrowse releases may share source data. The
+[Yleaf regeneration record](https://github.com/genid/Yleaf/commit/b0fbeb2adb24082361eb4d8612d5e8399e7861f4)
+describes lifting hg38 coordinates. The bundled forward chain matches ours
+byte for byte. Treat Yleaf as a software control.
+
+| Input | SHA-256 |
+|---|---|
+| YBrowse `snps_hs1.vcf.gz` | `2ce7e99ee2cd9601b8e3f77313987ca1d1e4db107b0a76f807f337044bc7af2c` |
+| hg38 chrY FASTA | `c9749a1eb238d51e16430540ff5eee0c4cc793815e3ff118f4a06d2ee3163179` |
+| hs1 chrY FASTA | `ab1971d4125fb7defd64e90ab180027a9bf31126bf150af5781bb06251463223` |
+| Yleaf 4.1.4 `a2368ea` hg38 `new_positions.txt` | `c249a86420fb115e12348253d7bdaed061887eb5c093ab3795a1569d74c0df90` |
+| Same revision, t2t `new_positions.txt` | `4afa629b439ecce5a276cd613b989907412309f777d6753f9a48be7c8417b59e` |
+
+For each public catalogue subset, use `bcftools view -G --no-version -i "ID=@$IDS" -Oz "$VCF" -o "$OUT"`.
+Run the [reciprocal audit](annotate/LIFTOVER.md#audit-existing-catalogues)
+without `--panel-prefix` on separately sourced definitions. Run the
+[flank check](annotate/README.md#check_marker_flankspy) at width 51. The sequence
+check excludes the SNP base and considers both orientations across each whole
+chrY. A unique match can support strand independently of the chain. The allele
+check is shared. Ancestry and whole-genome read mappability remain separate questions.
+
+Of the [39 corrected reverse IDs](#fixed-public-panel), 11 were present in the
+public hs1 catalogue. All 11 passed the reciprocal audit against the matched
+hg38 markers. The other 28 were absent. Checking the two original matched
+catalogues by sequence supported 22 of 39, including six of the 11. Twelve had
+multiple hg38 hits, one had multiple hs1 hits, three had no exact hs1 context
+and one had a unique hs1 hit elsewhere. C123454 had seven hg38 and 42 hs1 hits.
+Of the three forward REF/ALT swaps, MF653757 and PF6110 passed. MF653669 had
+no exact hs1 hit. These are additional diagnostics on the saved panel.
+
+### Selecting reverse sites
+
+1. Read Yleaf `yleaf/data/{hg38,t2t}/new_positions.txt` as tab-separated rows.
+   Require a unique literal ID and unique position independently on each build
+   (columns 2 and 4). From hg38, 1,468 had a single reverse chrY hit using
+   `marker_crosswalk.chain_hits`. Exclude 264 without the sole reciprocal return.
+   Match the t2t row by ID and projected position. Require distinct single A/C/G/T
+   alleles in columns 6–7 on each build and an alphanumeric ID (one exclusion).
+   All 1,203 remaining t2t rows retained the hg38 ancestral and derived bases in
+   their original order. Allele agreement was not a selection criterion.
+2. Subset both YBrowse VCFs to these IDs. First failure counts were 45 absent on
+   hg38, 460 absent on hs1 and five conflicting ancestral assignments. M9406,
+   Y8325 (A/T), YP2257, YP2258 and YP2260 all had unique reverse flanks and
+   reciprocal coordinates. Keep these five excluded. Strand cannot determine
+   which catalogue has the correct AA.
+3. Of 693 verified YBrowse pairs, FGC26742 mapped forward at different coordinates
+   from the Yleaf pair. FGC36429 and Z13195 disagreed with the hg38 Yleaf
+   contrast. Of the 690 remaining reverse pairs, 11 lacked an exact hs1 context,
+   CTS11670 had multiple hg38 hits and Y29390 matched elsewhere on hs1.
+   This left **677 unique reverse locus pairs**, including 67 A/T, 62 C/G
+   and 548 other SNPs. This deliberately selected subset cannot estimate
+   population error rates.
+
+Sorted one-ID-per-line lists with LF had SHA-256
+`807e8bfe4e55951cfdf36a363fd6297ac23b0052543afcff15d597ded2bdfd80`
+for 1,203 requested and
+`ff1efcf95c56f274a1c0f44bd6493cbc20f6a36ad882bd3019665b8fa2417cec`
+for 677 retained. The 1,203-row flank TSV hash was
+`e13a7700407a845f8922bed09259f1717a2ed0cab02567eb2b8e086b2bd5b35e`.
+
+### Deliberate conflicts and omissions
+
+Sort the 677 IDs lexically. Within each of the groups `AT`, `CG`, `other`,
+cycle through `AA DD AD DA -D A- --` starting at `AA`. Each pair gives direct
+hg38 then native hs1, with A ancestral, D derived and a dash for an omitted
+record. The headerless tab-separated ID, group, hg38 state and hs1 state table
+in global ID order with LF had SHA-256
+`ad9509fdd2b6cd37dda92d1c2afdc5ae09b36b2640d1b89ef5b25cb984add30b`.
+Encode each build independently from its own YBrowse REF, ALT and AA.
+Use coordinate-sorted haploid SNPs with PASS, QUAL 99, DP 20, GQ 60 and
+AD 20,0 for GT 0 or 0,20 for GT 1. Compress and tabix index both VCFs.
+
+Run the [matched driver](annotate/LIFTOVER.md#rank-a-matched-panel) with
+the 677-ID hg38 subset, native hs1 calls and both [frozen backends](SETUP.md#frozen-comparison-baseline)
+in separate directories. Use `--java-opts "-Xmx1g" --min-gq 20 --min-dp 3`
+and the chrY references. Resolve direct hg38 with the same thresholds and
+`--site-filter-mode deepvariant` for the [three-way comparison](annotate/LIFTOVER.md#compare-the-verified-panel).
+
+Both backends had zero marker and sample rejects. Both retained the original
+AA in the initial hs1 conversion at all 677 sites, yielding 548 invalid AA
+and 129 ancestral mismatches. After re-audit, every selected definition agreed
+with the two YBrowse rows at both coordinates including REF, ALT and AA.
+Both backends produced byte-identical requested and verified audit TSVs, ID
+lists, matched VCFs, three-way matrices and pairwise reports.
+
+| Pair | Both callable | Same callable | Opposite | First only | Second only | Both missing |
+|---|---:|---:|---:|---:|---:|---:|
+| Native hs1 and lifted hg38 | 486 | 486 | 0 | 0 | 0 | 191 |
+| Native hs1 and direct hg38 | 390 | 196 | 194 | 96 | 96 | 95 |
+| Lifted hg38 and direct hg38 | 390 | 196 | 194 | 96 | 96 | 95 |
+
+All 677 statuses per branch matched the design, including `nocall / missing_record`
+for omissions. The deliberate conflicts split 97 in each direction. The native
+and lifted branches share one input. These fractions measure handling of the
+fixture and cannot estimate placement accuracy.
+
+Using the [same Yleaf invocation](#external-caller-controls) without reference
+inference, both builds returned the intended called bases at all 486 present
+sites and omitted the 191 absent sites. The hg38 table classified all 486 as
+expected. With the bundled t2t table, 392 landed in `.fmf` as `Discordant genotype`
+and the 49 A/T and 45 C/G calls in `.out` had reversed states. In a separate
+scratch copy of the package, substitute only columns 5–7 (mutation `anc->der`,
+ancestor and derived base) in t2t `new_positions.txt` at the 677 selected IDs
+using the hs1 catalogue. The resulting file SHA-256 was
+`85b497af2447c8362c4d10cae336fa3b78893d7825557dfe7ac5de7173c2a1af`.
+The identical hs1 input then gave 486 expected states. This isolates the
+table effect in this revision. The substitution shares the synthetic source
+definitions. It provides no independent evidence of ancestral direction.
+
+`sh annotate/run_tests.sh` passed 368 unit tests and 40 tree checks. The guide
+command reproduced the full flank TSV byte for byte. A separate Biopython check
+confirmed the assigned strands and AA comparisons for all 685 oriented rows
+of the wider audit and 24 of the original controls with a resolved orientation.
 Python compilation, local documentation links and `git diff --check` passed.
