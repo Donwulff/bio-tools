@@ -29,18 +29,19 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
    [Source-side rejects](annotate/LIFTOVER.md#source-record-reject-evidence) and
    [reciprocal chrY SNP crosswalks](annotate/LIFTOVER.md#reciprocal-chry-marker-crosswalks)
    are implemented. The December 24 batch fix rebuilds backend-created tabix indexes.
-   December 29 public marker tests found reverse-strand INFO/AA errors with both Picard
-   and GATK. Next, preserve the original conversion, test a separately bound corrected
-   catalogue on reciprocal SNPs and expand public validation. Keep nonreciprocal hits out.
+   [Matched catalogues](annotate/LIFTOVER.md#rank-a-matched-panel) retain both audits
+   and correct eligible reverse-strand AA only in a new hs1 VCF. The [public follow-up](RUNLOG.md#2026-12-29---matched-marker-panels-and-rankings)
+   reconciled all 69 marker rejects and excluded all 21 nonreciprocal hits on the test panel.
    Versioned source/table bindings, exact selected/expected panel hashes and report byte hashes are
    now shared with the resolver (synthetic-tested). V1/V2 bindings remain verifiable; tables without
    companions remain explicitly unverified and old tables do not acquire invented AD.
 9. Marker resolution: interior gVCF lookup and all-state quality filtering are implemented with
    synthetic regressions (`annotate/test_y_haplo_from_markers.py`). Existing sample outputs were
    not regenerated. Source/emitted-panel hashes and status companions are implemented. Remaining:
-   broader reference/allele-orientation validation,
-   and matched-panel expected-path QC; block-indel interpretation remains unsupported.
-10. Ranking/reports: comparator output/stale-report guards are implemented; other drivers still
-    need stronger rerun freshness and schema tracking. Separate descriptive
+   independent reverse-strand controls beyond the forward-only Yleaf overlap, and
+   matched-panel expected-path QC. Block-indel interpretation remains unsupported.
+10. Dual-Y `--verified-panel` now filters before ranking. Test sensitivity to REF/ALT swaps,
+    aliases and automatic clade prefixes as described in the [handoff](SITUATION.md#next-work-in-order).
+    Extend comparator freshness and schema checks to other drivers. Separate descriptive
     label/marker scores from topology-based placement. Do not present DP sums as supporting-molecule
     counts or tune scores on a known sample and report that as independent validation.

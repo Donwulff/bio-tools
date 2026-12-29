@@ -2177,3 +2177,126 @@ Validation of `d5e8730` with `sh annotate/run_tests.sh` passed 338 unit tests
 runner. The two-way and three-way documentation examples also ran against synthetic
 calls with the first public panel and extracted chrY references. The fresh audit
 matched the full-reference TSV. No private sample files were used.
+
+## 2026-12-29 - Matched marker panels and rankings
+
+Tested `9223eb0` with public marker definitions and synthetic calls. Repeating the
+[original audits](#2026-12-29---reciprocal-marker-crosswalks) from the saved conversions
+reproduced both TSV hashes. With `--panel-prefix`, panel one still retained 12 of 31.
+All 12 nonreciprocal records stayed excluded. Panel two went from three to six of six
+after correcting three retained reverse-strand AA values in a separate hs1 catalogue.
+The three REF/ALT swaps retained their ancestral assignments.
+
+### Fixed public panel
+
+Use the preceding input hashes and two ID lists. From the repository root, add every
+thousandth record whose ID passes the filter **at that row number**.
+
+```bash
+bcftools query -f '%ID\n' resources/snps_hg38.vcf.gz |
+  awk 'NR%1000==0 && $1~/^[A-Za-z0-9]+$/ {print $1}' > "$WORK/every"
+cat "$WORK/first.ids" "$WORK/second.ids" "$WORK/every" | LC_ALL=C sort -u > "$WORK/requested.ids"
+bcftools view -G --no-version -i "ID=@$WORK/requested.ids" -Oz resources/snps_hg38.vcf.gz -o "$WORK/input.vcf.gz"
+tabix -p vcf "$WORK/input.vcf.gz"
+```
+
+Used freshly extracted chrY FASTAs with `samtools faidx` and `samtools dict` for both
+builds. No reads were remapped. Follow [Rank a matched panel](annotate/LIFTOVER.md#rank-a-matched-panel)
+with `input.vcf.gz`, `requested.ids` and `calls.vcf`. Add `--sample-gvcf-hs1 blocks.gvcf
+--min-gq 20 --min-dp 3 --java-opts "-Xmx1g"`. Use fresh directories for
+`--backend picard-jar --picard-jar "$PICARD_JAR"` (2.27.1) and `--backend gatk` (4.6.2.0).
+
+| First audit result | IDs | Disposition |
+|---|---:|---|
+| Verified | 2,670 | Retained |
+| Reverse AA mismatch only | 39 | 31 invalid AA and eight inverted assignments corrected and reverified |
+| Nonreciprocal | 21 | Excluded 18 reverse and three forward hits |
+| Absent hg38 | 7 | Absent from the literal source ID set |
+| Absent hs1 | 67 | 57 NoTarget and ten MismatchedRefAllele |
+| hg38 REF mismatch | 2 | Masked N at chrY 893671 and 1681771, both MismatchedRefAllele |
+
+Of 2,806 requested IDs, 2,799 survived source selection and sanitization. The converter
+accepted 2,730. [Full-source reject evidence](annotate/LIFTOVER.md#source-record-reject-evidence)
+with the same thresholds matched all 69 rejects to exact source records, including the
+two masked positions where the reference check failed first. No duplicate, ambiguous or
+unsupported first failures occurred. The second audit verified 2,709 distinct locus pairs.
+The sampling scheme includes targeted examples and cannot estimate catalogue-wide rates.
+
+| File | SHA-256 |
+|---|---|
+| `requested.ids` | `ad1dadd5c45b522997d6fa49fa6f073a284bd26697dd904c8d22a147f57d53d8` |
+| `requested.crosswalk.tsv` | `fe32b1eee952854d60e8f8edba4a869b46f1302556b82958db242681db7d0940` |
+| `verified.ids` | `31002fafcd7cfe0ff18f5f91acfcb1c7705faac4c720a36c6e5a22fb677ea66c` |
+| `verified.crosswalk.tsv` | `06a96a98423403473337857b530e4baac165722602435bae7491db5d35cc5c09` |
+
+### Synthetic dual-driver checks
+
+The six haploid hs1 records in `calls.vcf` used chrY, PASS and missing ID, QUAL and INFO.
+
+| POS | REF | ALT | GT:DP:GQ:AD | Test |
+|---:|---|---|---|---|
+| 2743299 | C | T | 0:12:60:12,0 | MF653669 swap |
+| 7526014 | G | A | 1:8:40:1,7 | PF3147 |
+| 10222283 | C | T | 1:10:50:1,9 | C123454 reverse |
+| 10222877 | G | T | 1:2:40:0,2 | MF657049 low DP |
+| 10223391 | C | T | 1:8:12:0,8 | TY100566 low GQ |
+| 22628981 | A | G | 1:21:60:1,20 | FTC39656 nonreciprocal |
+
+Both ordinary branches called three derived, filtered two and reported 2,704 no-calls.
+MF653669 changed GT from 0 to 1 and C123454 changed base from T to A. Both remained
+derived. FTC39656 never reached ranking. In `blocks.gvcf` the third record alone was
+replaced by a PASS reference block at 10222282 with REF G, ALT `<NON_REF>`,
+`END=10222284` and `GT:DP:GQ:MIN_DP` set to `0:15:50:11`. The native block correctly
+gave ancestral at C123454 using depth 11. It was the only callable disagreement.
+No blocks were lifted.
+
+Both backends produced byte-identical audits, matched VCFs, ID lists, comparison
+matrices, pairwise reports, path rankings and top paths. Companions describe the
+individual inputs. Both ordinary rankers selected G automatically while the summary
+showed the configured manual prefix R. A separate run of the guide examples with thresholds unset gave
+five callable matches between the ordinary branches. A direct hg38 VCF containing
+only PF3147 (G>A at 7870028, GT 1, DP 9, GQ 40) gave one match per direct comparison.
+Both source reject commands also ran successfully.
+
+In a separate synthetic driver regression, excluding an unmapped R marker changed
+automatic selection to G. Two callable aliases represented just one locus pair.
+`sh annotate/run_tests.sh` passed 346 unit tests including 28 crosswalk tests and
+40 tree checks. ShellCheck passed for the driver with SC1091 excluded.
+
+### External caller controls
+
+Intersected the verified panel with Yleaf 4.1.4 (`a2368ea`) files
+`yleaf/data/{hg38,t2t}/new_positions.txt`. Required one row at each coordinate,
+the same literal ID, matching ancestral allele and the same two alleles on each build.
+The sorted 156-ID list had SHA-256
+`429993c247ffb67a1f01a027e6b53edb510ea26c9f0b97f560865c90854f3167`.
+**Every shared site was forward-strand.** This leaves reverse AA without independent
+caller validation.
+
+In ID order, alternate ancestral then derived states, encode each as a build-specific
+haploid VCF call with PASS, QUAL 99, DP 20, GQ 60 and AD 20,0 or 0,20.
+Used a scratch copy of the Yleaf package with local chrY FASTAs in its configuration.
+Ran `Yleaf -vcf "$VCF" -rg "$BUILD" -tree yfull --ref-fasta "$REF" --no-ref-inference -t 1 -o "$OUT"`
+for hg38 and t2t. Yleaf and the resolver matched all 78 ancestral and 78 derived
+expectations on both builds.
+
+For a separate pathPhynder 1.3.1 (`5f1a193`) and phynder 1.0 (`48b184f`) test,
+use `((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1,(E:0.1,F:0.1):0.1);` as `six.nwk`.
+Cycle through A, B, C, D, E, F, AB, CD, EF in the same ID order, assigning derived
+alleles to those tips and ancestral alleles elsewhere in each haploid training VCF.
+For each build, index a synthetic `query.bam` with five prepositioned copies of tip A's
+base at each site (1M, MAPQ 60, BQ 40). List that BAM in `inputs.list`.
+
+```bash
+phynder -B -o branches.snp six.nwk six.vcf.gz
+pathPhynder -s prepare -i six.nwk -p six -f branches.snp
+for step in 1 2; do
+  pathPhynder -s "$step" -i six.nwk -p tree_data/six -l inputs.list -r "$REF" -m no-filter
+done
+```
+
+Both builds recovered all 156 query bases. Resolving tip A gave 121 ancestral and 35
+derived calls. Both placements returned tip A (node 1) with 35 supporting markers
+and zero conflicts. These designed controls check allele handling and software
+interfaces. They cannot establish real-sample accuracy or validate ranking weights.
+No private samples or Iceman analyses were run.

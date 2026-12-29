@@ -322,12 +322,23 @@ option to run through GATK, or choose another supported backend as above; record
 
 Ask **which source record did the converter reject?** Do not ask a missing target ID to
 answer that question. In a dual-Y run there are two independent checks. Run either command
-on its own; neither needs a cross-assembly join. Use a fresh output prefix per check.
+on its own. Use a fresh output prefix per check.
+
+For marker losses, a run with `--verified-panel` needs a **separate full-source resolution**.
+Its ranked hg38 table uses a subset and cannot authenticate the original conversion input.
+For a default run, use `CATALOGUE="$RUN/hg38_from_sample_lifted.marker_status.tsv"` and
+skip the first command. Match the original thresholds if set.
 
 ```bash
-# RUN = completed dual-Y output directory; SAMPLE_VCF = original ordinary hs1 VCF.
+# RUN = completed dual-Y output directory. SAMPLE_VCF = original ordinary hs1 VCF.
+python3 "$REPO_ROOT/annotate/y_haplo_from_markers.py" \
+  --input "$RUN/sample_hg38_lifted.vcf.gz" --reference "$REF_HG38" \
+  --markers "$RUN/markers_hg38.clean.vcf.gz" --site-filter-mode deepvariant \
+  --out-prefix "$ANALYSIS_DIR/full-source"
+CATALOGUE="$ANALYSIS_DIR/full-source.marker_status.tsv"
+
 python3 "$REPO_ROOT/annotate/compare_marker_status_sets.py" \
-  --input "catalogue=$RUN/hg38_from_sample_lifted.marker_status.tsv" \
+  --input "catalogue=$CATALOGUE" \
   --reject-evidence catalogue "$RUN/markers_hg38.clean.vcf.gz" "$RUN/markers_hs1.reject.vcf.gz" \
   --out-prefix "$ANALYSIS_DIR/marker-loss"
 
@@ -385,10 +396,66 @@ Calls, reasons, ranks and agreement denominators are unchanged.
 
 ## Reciprocal chrY marker crosswalks
 
-Use `marker_crosswalk.py` to decide which marker definitions can be compared **before**
-interpreting sample concordance. It reads marker catalogues, two chains and two indexed
-references. It needs no sample calls. Run it separately from the dual driver. The driver's
-unrestricted rankings still include unaudited markers.
+Use one unique literal VCF ID per line in `panel.ids`. Blank lines and lines beginning
+with `#` are ignored. Choose a panel before inspecting calls. Keep the requested IDs
+and all exclusions with the final reports.
+
+### Rank a matched panel
+
+For a fresh dual-Y run, pass **`--verified-panel`**. This option selects the matched
+catalogues before resolving any calls, choosing a clade or ranking. Without it the
+driver warns and ranks the original catalogues. Running a comparator afterwards
+does not change those rankings.
+
+```bash
+RUN="$ANALYSIS_DIR/dual-matched"
+sh "$REPO_ROOT/annotate/run_y_dual_liftover_experiment.sh" \
+  --sample-vcf-hs1 "$SAMPLE_VCF" --markers-hg38 "$MARKERS_HG38" \
+  --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1" \
+  --chain-hg38-to-hs1 "$CHAIN_HG38_TO_HS1" --chain-hs1-to-hg38 "$CHAIN_HS1_TO_HG38" \
+  --verified-panel "$ANALYSIS_DIR/panel.ids" --out-dir "$RUN"
+CROSSWALK="$RUN/verified.crosswalk.tsv"
+HG38_PANEL="$RUN/verified.hg38.vcf"
+```
+
+The example assumes a configured backend and unset quality thresholds. Optional
+`--min-gq` and `--min-dp` apply to every branch. `--sample-gvcf-hs1` adds a native
+resolution and comparison, without another ranking or block conversion. Matched mode
+skips auto-discovered GFF3 and rejects explicit `--markers-gff3-hg38`.
+
+| Output in the run directory | How to use it |
+|---|---|
+| `requested.crosswalk.tsv` | Full denominator and first failure per ID using the original clean and accepted VCFs. Preserve these VCFs, raw audit and rejects. |
+| `verified.ids`, `verified.hg38.vcf`, `verified.hs1.vcf` | Coordinate-sorted sites-only VCFs for the same selected IDs. Both use the hg38 HG/ISOGG labels. Sample columns, filters and other annotations are omitted. |
+| `verified.crosswalk.tsv` and its JSON companion | Second audit on the emitted definitions. Its `derivation` record contains the original audit metadata and hashes, label source and exact list of corrected hs1 IDs. |
+| `verified-comparison.*` | Resolver bindings and selected definitions checked on both assemblies before ranking. Verified reverse complements are explicitly allowed. |
+| `hs1.paths.tsv`, `hg38.paths.tsv`, `top_paths.tsv`, `summary.tsv` | Ordinary-VCF rankings and counts use the selected panel. Check `ranking_panel` in the summary. Default runs say `unaudited`. Older summaries have no such field. |
+
+When `auto_clade=1`, the summary's `clade_prefix` is the configured manual prefix.
+Capture the driver's standard output and check each ranker's `Auto clade selected`
+message for the actual choice. The two branches choose independently.
+
+**Correction rule.** Besides already verified SNPs, retain a reverse-strand SNP only if
+the sole failure is ancestral orientation, both references match, both chain projections
+agree uniquely, the complemented allele pair matches, and the target AA exactly repeats
+the valid hg38 AA. Write its complement only in the new hs1 catalogue. This also handles
+palindromic pairs. Missing or duplicate AA, unrelated conflicts, forward-strand mismatches
+and nonreciprocal hits stay out. The original evidence is unchanged.
+
+The builder re-reads both derived VCFs and repeats verification using the same pinned
+reference and chain inputs. An empty selection or a failed second audit stops the run.
+The second TSV companion binds the two new VCFs and selected IDs. Its embedded
+`bio-tools.matched-marker-panel/v1` record links back to the original denominator.
+Keep both audits. Individual companions do not indicate completion of the whole driver.
+Ranking weights are unchanged. In particular, the deamination heuristic uses REF to ALT,
+so REF/ALT swaps can still change weights even when marker statuses agree.
+
+### Audit existing catalogues
+
+`marker_crosswalk.py` also works without sample files. The following command audits
+the original definitions only. Add `--panel-prefix "$ANALYSIS_DIR/verified"` to emit the
+same matched files described above, then resolve each callset again against its new
+catalogue before comparing or ranking. Never edit a historical status table.
 
 Use the actual sanitized hg38 and accepted hs1 **marker** VCFs from the same completed run.
 Use trusted, compatible FASTAs and chains in the indicated directions. Set the paths explicitly.
@@ -397,8 +464,8 @@ reference names require `--allow-extended-ref`. Keep the ID list, audit and all 
 the external analysis directory. Choose fresh output names.
 
 ```bash
-# RUN points to a completed dual-Y directory. Use one unique literal VCF ID per line
-# in panel.ids. Blank lines and lines beginning with # are ignored.
+# For the original tables from a default, unaudited run only.
+HG38_PANEL="$RUN/markers_hg38.clean.vcf.gz"
 CROSSWALK="$ANALYSIS_DIR/panel.crosswalk.tsv"
 python3 "$REPO_ROOT/annotate/marker_crosswalk.py" \
   --id-list "$ANALYSIS_DIR/panel.ids" \
@@ -426,7 +493,8 @@ For example, `coordinate_mismatch_hs1` means that the hs1-to-hg38 chain did not 
 the source marker. It can coexist with `invalid_aa` or `ancestral_mismatch`. The
 [public marker checks](../RUNLOG.md#2026-12-29---reciprocal-marker-crosswalks) found
 reverse-strand records where Picard and GATK complemented REF and ALT while retaining the
-source AA. The crosswalk excludes them. It never flips a status or repairs AA in place.
+source AA. The original audit excludes them. Only the separate matched catalogues can
+recover eligible records.
 `absent_hs1` alone says nothing about rejection. Use the [source-side check](#source-record-reject-evidence)
 on the broader source panel to investigate losses.
 
@@ -439,13 +507,15 @@ authenticating their origin, proving orthology in repeats or validating genotype
 
 ### Compare the verified panel
 
-For the optional third input, resolve the direct hg38 callset against the **same clean VCF
-bytes** as the lifted sample branch. Match filter settings and thresholds across all inputs.
+For the optional third input, resolve the direct hg38 callset against the **same marker
+VCF bytes** as the lifted sample branch. Use `HG38_PANEL` and `CROSSWALK` from the
+appropriate example above. A matched run requires the derived VCF and second audit.
+Match filter settings and thresholds across all inputs.
 The example uses the dual driver's default unset thresholds.
 
 ```bash
 python3 "$REPO_ROOT/annotate/y_haplo_from_markers.py" \
-  --input "$DIRECT_HG38_VCF" --markers "$RUN/markers_hg38.clean.vcf.gz" \
+  --input "$DIRECT_HG38_VCF" --markers "$HG38_PANEL" \
   --reference "$REF_HG38" --site-filter-mode deepvariant --out-prefix "$ANALYSIS_DIR/direct"
 
 python3 "$REPO_ROOT/annotate/compare_marker_status_sets.py" \
@@ -453,7 +523,7 @@ python3 "$REPO_ROOT/annotate/compare_marker_status_sets.py" \
   --input "native=$RUN/hs1_from_markers_lifted.marker_status.tsv" --assembly native=hs1 \
   --input "lifted=$RUN/hg38_from_sample_lifted.marker_status.tsv" --assembly lifted=hg38 \
   --input "direct=$ANALYSIS_DIR/direct.marker_status.tsv" --assembly direct=hg38 \
-  --out-prefix "$ANALYSIS_DIR/verified-comparison"
+  --out-prefix "$ANALYSIS_DIR/three-way"
 ```
 
 Assign every input by its **marker coordinates**. Both builds must be represented.

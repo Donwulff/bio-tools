@@ -382,6 +382,11 @@ Two-branch experiment driver for modern Y analysis:
 - branch D: path ranking with auto top-level clade (default) or manual `--clade-prefix`
 - branch E: condensed `top_paths.tsv` summary (top positive-score rows per dataset)
 
+For cross-assembly rankings, pass [`--verified-panel panel.ids`](LIFTOVER.md#rank-a-matched-panel).
+This checks and selects both marker catalogues before resolution, automatic clade selection
+and ranking. It excludes GFF3 and keeps the original marker conversion and rejects.
+Without this option, `top_paths.tsv` still uses unaudited markers.
+
 The optional sample gVCF is queried on the native hs1 branch only, not lifted. GFF3 interpretation
 is an additional hg38 branch, so different panels can yield different evidence. Rerunning only one
 ranker leaves other reports stale; save matching run/script/resource revisions when comparing.
@@ -473,8 +478,9 @@ Audit a requested chrY SNP panel against the two marker VCFs, both indexed FASTA
 both chain directions. The TSV preserves every requested ID and records exclusions.
 Use [the crosswalk and three-way comparison commands](LIFTOVER.md#reciprocal-chry-marker-crosswalks)
 before drawing conclusions across hg38 and hs1. A successful marker conversion can still
-carry an incorrectly oriented ancestral allele. The dual driver does not run this audit
-automatically. Run `python3 annotate/test_marker_crosswalk.py` for synthetic regressions.
+carry an incorrectly oriented ancestral allele. Optional `--panel-prefix` writes two
+matched VCFs and rechecks them. Only a separate hs1 catalogue receives eligible reverse
+AA corrections. Run `python3 annotate/test_marker_crosswalk.py` for synthetic regressions.
 
 ### compare_marker_status_sets.py
 Comparator for `*.marker_status.tsv` outputs across multiple datasets.

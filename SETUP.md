@@ -163,4 +163,5 @@ used the full hs1 reference with a 6 GiB heap after Picard exhausted 2 GiB. Heap
 needs depend on the target reference even for a handful of markers. Both backends
 left reverse-strand ancestral alleles unchanged in those checks. Follow the
 [reciprocal crosswalk guide](annotate/LIFTOVER.md#reciprocal-chry-marker-crosswalks)
-before comparing across builds.
+before comparing across builds. For matched rankings, supply [`--verified-panel panel.ids`](annotate/LIFTOVER.md#rank-a-matched-panel)
+to the dual-Y driver. Its default rankings still use the unaudited catalogues.

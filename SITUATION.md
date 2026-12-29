@@ -14,27 +14,32 @@ were not rerun or changed.
 | Liftover drivers | [Shared resources, configuration, backend and supervision](annotate/LIFTOVER.md#references-and-resources). Ordinary VCF batch conversion adds preflight and staged publication. Standalone drivers lack that publication guarantee. Full gVCF block conversion remains unsupported. |
 | December 11 and 24 | [Source-record reject tracking](annotate/LIFTOVER.md#source-record-reject-evidence) in `a381359`, [Java and storage setup](SETUP.md) in `400576b`, batch index rebuild in `ffa4804` and [identity-chain test](RUNLOG.md#2026-12-24---real-backend-smoke-test-and-index-regression) in `c3e9a50`. These earlier checks did not settle cross-assembly identity. |
 | December 29 | [Reciprocal chrY SNP crosswalk and comparison](annotate/LIFTOVER.md#reciprocal-chry-marker-crosswalks) in `d5e8730`. The [public two-backend checks](RUNLOG.md#2026-12-29---reciprocal-marker-crosswalks) distinguish successful conversion from reciprocal coordinates and correctly oriented ancestral alleles. |
+| December 29 follow-up | [Matched rankings](annotate/LIFTOVER.md#rank-a-matched-panel) in `9223eb0`. Both backends selected 2,709 of 2,806 public IDs after 39 AA corrections. See the [run ledger](RUNLOG.md#2026-12-29---matched-marker-panels-and-rankings) for exclusions, synthetic controls and reproduction steps. |
+
+Use **`--verified-panel panel.ids`** for cross-assembly rankings. It selects and rechecks
+the catalogues before resolving calls and choosing a clade. Default runs still rank
+unaudited markers. A later comparison cannot change those rankings. Preserve the full
+conversion and rejects alongside both audits.
 
 ### Next work in order
 
-1. **Resolve the reverse-strand AA issue before expanding the panel.** Reproduce the two
-   public checks in the ledger. Preserve the accepted VCF and reject evidence. Test a new,
-   separately named marker catalogue derived from the exact source AA only where reciprocal
-   coordinates, strand, both reference bases and the allele pair agree. Require explicit
-   provenance, a fresh resolver run and a second audit. The three reciprocal reverse SNPs
-   should then pass, the 12 nonreciprocal SNPs must stay excluded and the three swaps must
-   retain their original biological interpretation. Never flip existing calls in place.
-2. **Validate coverage on a larger public panel.** Keep a fixed requested ID list, report
-   duplicate, missing, masked, ambiguous, unsupported and nonreciprocal rows, and reconcile
-   source rejects separately. Check a fresh dual-driver run with synthetic calls, including
-   aliases, native gVCF blocks and threshold parity. The current crosswalk is an explicit
-   comparison step. It does not filter the driver's rankings.
-3. **Compare callers and conduct private QC as separate follow-ups.** Establish comparable
-   inputs, tool versions and expected-path definitions for PathPhynder/Yleaf before changing
-   scoring. For a private run use the same verified marker panel for native hs1, lifted hg38
-   and direct hg38. Keep all identifiers, calls, audit files and results external. Review
-   callable denominators and missingness before interpreting conflicts. No private run is
-   implied by this handoff.
+1. **Check ranking sensitivity before changing scores.** Hold the biological calls fixed
+   across a REF/ALT swap, strand reversal and duplicate aliases. Compare per-marker
+   contributions, unique loci, candidate labels and top paths. The damage heuristic uses
+   REF to ALT. Check whether automatic clade selection outside G expands the same label
+   hierarchy as an explicit prefix. Report each selected clade separately from the
+   configured prefix in the summary. Keep any scoring proposal separate from the fixtures.
+2. **Extend independent controls.** All 156 sites shared with Yleaf were forward-strand.
+   Find independently oriented reverse SNPs, including A/T or C/G, and test missing and
+   conflicting calls. Record excluded sites and callable denominators. The synthetic
+   pathPhynder tree tests the interface. A placement benchmark needs an independently
+   justified tree, expected path and comparable evidence on both builds.
+3. **Keep private QC separate.** For a future authorized analysis use the [three-way
+   comparison](annotate/LIFTOVER.md#compare-the-verified-panel) on native hs1, lifted
+   hg38 and direct hg38 with the same verified panel and thresholds. Compare native
+   gVCF evidence separately. Review missingness and source losses before conflicts.
+   Keep every identifier, expected path, call, audit and report external. No private
+   run or block conversion is implied here.
 
 Run `sh annotate/run_tests.sh` and `git diff --check` after changes. Commit validated work
 in focused batches. Leave pushes and remote merges to an explicit request. See
@@ -251,10 +256,10 @@ rule after its outcome is known.
 | FC3, supplement parsing | FC3 repair needs a separate registration/rerun; independent spreadsheet-parser check remains unrecorded |
 | Modern three-way QC | Repeat with identical marker definitions, native gVCF evidence, explicit missingness and trusted expected-path definitions; keep every result external |
 | Liftover tooling | Reference checks, shared discovery/config/backend, standalone process supervision and ordinary-VCF batch preflight/staged publication implemented; tool/resource provenance and other drivers' publication safety remain open, as does gVCF block conversion |
-| Marker comparator | Reciprocal chrY VCF SNP crosswalks implemented alongside callable/expected reports, AD, panel hashes and source rejects. Reverse-strand AA handling and wider validation are next |
+| Marker comparator | Reciprocal chrY VCF SNP crosswalks implemented alongside callable/expected reports, AD, panel hashes and source rejects. Matched catalogues recover eligible retained AA after a second audit. Independent reverse-strand controls remain open |
 | Marker resolution/quality | Native-reference block lookup, all-state thresholds, source/emitted-panel hashes and status bindings implemented with synthetic tests; matched-panel sample QC and broader allele validation remain pending |
-| Ranking output | Separate marker evidence from clade placement; retain current heuristic weights as descriptive, not learned probabilities |
-| Novel scan and external callers | `y_novel_scan.py` is still absent; PathPhynder/Yleaf cross-checks and optional installs have no recorded end-to-end validation |
+| Ranking output | Matched mode filters before clade selection. Audit swap, alias and prefix effects on heuristic scores before considering weight changes |
+| Novel scan and external callers | `y_novel_scan.py` is still absent; [Yleaf and pathPhynder synthetic controls](RUNLOG.md#external-caller-controls) passed. Real-data placement and installation from scratch remain untested here |
 | Broader analyses | Exomiser/PharmCAT, phenotype review and multi-platform modern integration were discussed, not completed in this record |
 
 The tree tests check code and the local topology's encoded rules. The October review ran

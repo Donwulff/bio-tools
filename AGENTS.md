@@ -119,7 +119,9 @@ In addition to this file:
 - Comparator IDs across assemblies need a verified crosswalk. Complement permission is not
   identity verification. Use `annotate/marker_crosswalk.py` for chrY VCF SNPs with both indexed
   references and chain directions, then `--key-mode id --crosswalk` and explicit `--assembly`
-  assignments. Preserve exclusions, especially nonreciprocal loci and stale reverse-strand AA.
+  assignments. For matched rankings use dual-Y `--verified-panel`. Retain the full audit, original
+  marker conversion and rejects. Only a separate re-audited panel may correct a retained source
+  AA on a reciprocal reverse SNP. Resolve fresh calls and keep nonreciprocal sites excluded.
   Callable agreement is not accuracy and alias counts are not molecules.
 - Both drivers use `annotate/liftover_rejects.py` for ordinary VCF conversion and reject bindings.
   Match evidence only to the actual source: clean hg38 marker VCF or native hs1 sample VCF
