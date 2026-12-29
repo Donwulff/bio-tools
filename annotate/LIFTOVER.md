@@ -383,6 +383,94 @@ Calls, reasons, ranks and agreement denominators are unchanged.
   Only distinct literal uppercase A/C/G/T sequences are matched; no normalization or complement.
 - `no_exact_reject`: no such match in this reject file. **Not proof of acceptance or callability.**
 
+## Reciprocal chrY marker crosswalks
+
+Use `marker_crosswalk.py` to decide which marker definitions can be compared **before**
+interpreting sample concordance. It reads marker catalogues, two chains and two indexed
+references. It needs no sample calls. Run it separately from the dual driver. The driver's
+unrestricted rankings still include unaudited markers.
+
+Use the actual sanitized hg38 and accepted hs1 **marker** VCFs from the same completed run.
+Use trusted, compatible FASTAs and chains in the indicated directions. Set the paths explicitly.
+The audit uses pysam and the shared index checks (`.fai`, also `.gzi` for BGZF). Known extended
+reference names require `--allow-extended-ref`. Keep the ID list, audit and all reports in
+the external analysis directory. Choose fresh output names.
+
+```bash
+# RUN points to a completed dual-Y directory. Use one unique literal VCF ID per line
+# in panel.ids. Blank lines and lines beginning with # are ignored.
+CROSSWALK="$ANALYSIS_DIR/panel.crosswalk.tsv"
+python3 "$REPO_ROOT/annotate/marker_crosswalk.py" \
+  --id-list "$ANALYSIS_DIR/panel.ids" \
+  --markers-hg38 "$RUN/markers_hg38.clean.vcf.gz" --markers-hs1 "$RUN/markers_hs1.vcf.gz" \
+  --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1" \
+  --chain-hg38-to-hs1 "$CHAIN_HG38_TO_HS1" --chain-hs1-to-hg38 "$CHAIN_HS1_TO_HG38" \
+  --out "$CROSSWALK"
+
+# Review exclusions before comparing. Keep the whole requested denominator.
+cut -f2,4 "$CROSSWALK" | tail -n +2 | sort | uniq -c
+```
+
+The TSV contains one row per requested ID in lexical order, both 1-based definitions where
+unique, the first blocking `result`, the forward strand when established and an independent
+`allele_check` when the forward projection reaches the target. A dot means unavailable.
+
+| Check | Requirement for `verified` |
+|---|---|
+| Catalogue | Exactly one record with the literal ID in each full VCF scan. No alias expansion or GFF3 joins. Only distinct biallelic uppercase A/C/G/T SNPs on chrY qualify. |
+| Reference | Each REF matches its indexed FASTA base. Chain chrY sizes agree with the corresponding indexes. |
+| Coordinates | Exactly one aligned block covers the base in each direction, returning the other record's exact coordinate with the same strand. Gaps, competing hits (including other contigs) and nonreciprocal hits fail. Scores never break ties. |
+| Alleles | After orienting hg38 to hs1, the allele pair and INFO/AA must agree. REF/ALT can swap. Missing, duplicate or out-of-pair AA fails. An A/T or C/G pair alone cannot resolve orientation. |
+
+For example, `coordinate_mismatch_hs1` means that the hs1-to-hg38 chain did not return to
+the source marker. It can coexist with `invalid_aa` or `ancestral_mismatch`. The
+[public marker checks](../RUNLOG.md#2026-12-29---reciprocal-marker-crosswalks) found
+reverse-strand records where Picard and GATK complemented REF and ALT while retaining the
+source AA. The crosswalk excludes them. It never flips a status or repairs AA in place.
+`absent_hs1` alone says nothing about rejection. Use the [source-side check](#source-record-reject-evidence)
+on the broader source panel to investigate losses.
+
+Keep `$CROSSWALK.provenance.json` alongside the TSV. Schema `bio-tools.marker-crosswalk/v1`
+records counts and SHA-256 byte bindings for the TSV, ID list, VCFs, chains, FASTAs and
+used FASTA indexes. Budget for sequential reads of both whole references. The companion is
+written last. An interrupted table without it cannot be used. A completed audit may have zero
+verified rows. Verification describes consistency with the supplied resources, without
+authenticating their origin, proving orthology in repeats or validating genotypes.
+
+### Compare the verified panel
+
+For the optional third input, resolve the direct hg38 callset against the **same clean VCF
+bytes** as the lifted sample branch. Match filter settings and thresholds across all inputs.
+The example uses the dual driver's default unset thresholds.
+
+```bash
+python3 "$REPO_ROOT/annotate/y_haplo_from_markers.py" \
+  --input "$DIRECT_HG38_VCF" --markers "$RUN/markers_hg38.clean.vcf.gz" \
+  --reference "$REF_HG38" --site-filter-mode deepvariant --out-prefix "$ANALYSIS_DIR/direct"
+
+python3 "$REPO_ROOT/annotate/compare_marker_status_sets.py" \
+  --key-mode id --crosswalk "$CROSSWALK" --allow-reverse-complement \
+  --input "native=$RUN/hs1_from_markers_lifted.marker_status.tsv" --assembly native=hs1 \
+  --input "lifted=$RUN/hg38_from_sample_lifted.marker_status.tsv" --assembly lifted=hg38 \
+  --input "direct=$ANALYSIS_DIR/direct.marker_status.tsv" --assembly direct=hg38 \
+  --out-prefix "$ANALYSIS_DIR/verified-comparison"
+```
+
+Assign every input by its **marker coordinates**. Both builds must be represented.
+`--crosswalk` implies `--require-provenance`. The comparator checks the table/companion
+binding and counts, the resolver's VCF source hash and the exact chromosome, position, ID,
+REF, ALT and AA of every selected row, even no-calls. It does not reread the builder's
+resources. A stale audit, missing selected row, duplicate key or empty selection stops the
+comparison. Reverse-strand selection also needs explicit `--allow-reverse-complement`.
+The original GT and AD remain in each callset's orientation.
+
+Only verified IDs enter these reports. An optional comparator `--id-list` must be a subset
+of verified IDs. A regex can further narrow selection. Every `--expected-states` ID must
+survive selection. Keep the audit alongside any narrower expected-path assessment so
+excluded markers stay visible. The matrix appends `crosswalk_strand` and comparison JSON
+records assembly assignments, the audit and its bindings, and the selected count.
+Check filter settings separately. The crosswalk verifies marker definitions only.
+
 ## Comparing Native hs1, Lifted hg38 and Direct hg38
 
 First match marker definitions, alleles, site filters and quality thresholds. Keep failed marker
@@ -428,11 +516,12 @@ and compatibility modern drivers accept `--reference`. Preserve old outputs and 
 directory, especially because the Iceman driver's existing default thresholds now affect ranking.
 This fixes native marker interpretation, **not Picard gVCF block liftover**.
 
-`compare_marker_status_sets.py --key-mode locusid` is for a common coordinate system. Across
-assemblies use verified marker identities with `--key-mode id`, or a validated coordinate/allele
-crosswalk. The comparator now rejects conflicting/duplicate keys, contradictory aliases and
-incompatible biological allele definitions. Exact duplicate rows can be collapsed only by an
-explicit policy. Complemented SNP definitions need explicit ID-mode permission and still require
+`compare_marker_status_sets.py --key-mode locusid` is for a common coordinate system. For
+hg38 and hs1 use the [reciprocal crosswalk](#reciprocal-chry-marker-crosswalks). Bare
+`--key-mode id` relies on identity checks made outside the comparator.
+The comparator rejects conflicting or duplicate keys, contradictory aliases and incompatible
+biological allele definitions. Outside crosswalk mode an explicit policy allows collapsing
+identical rows. Complemented SNP definitions need explicit ID-mode permission and still require
 an independently verified identity/coordinate crosswalk; this is not general indel normalization.
 
 Use the new `.pairwise.tsv` callable-on-both denominator alongside the retained legacy all-row

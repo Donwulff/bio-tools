@@ -1,8 +1,8 @@
 # TODO
 
-Status updated 2026-12-24. See [SITUATION.md](SITUATION.md) for research/PR status and unresolved
-registered work. Items below concern reusable tooling; they are not authorization to change
-registered thresholds or rerun sample analyses.
+Status updated 2026-12-29. Follow the [ordered handoff](SITUATION.md#next-work-in-order)
+for cross-assembly QC. [SITUATION.md](SITUATION.md) also tracks research and PR status.
+These tooling tasks do not authorize changes to registered thresholds or new sample analyses.
 
 1. Completed: `mapping/revert-bam.sh` includes fastp `--interleaved_out`. Keep the pairing regression
    checklist; this fix does not prove that mixed SE/PE chunk boundaries are safe.
@@ -11,7 +11,7 @@ registered thresholds or rerun sample analyses.
 3. `util/build_env.sh`: pass build flags explicitly on `make install` (use `sudo env CFLAGS=... LDFLAGS=... LIBS=...`). Avoid `sudo -E` which drops env and triggers rebuilds without zlib.
 4. `util/build_env.sh`: standardize zlib linking across tools (bedtools/bwa/samtools/bcftools) when using `../zlib/libz.a`.
 5. `util/build_env.sh`: Node build should pin a supported Python (`PYTHON=/usr/bin/python3.11` or `--python=...`) to avoid Python 3.13 configure failures.
-6. Liftover: shared reference/index/dictionary validation, safe reference staging, reference discovery
+6. Liftover: shared reference/index/dictionary validation, safe reference staging, reference discovery,
    local configuration loading and GATK/Picard backend selection/argument building are implemented
    with synthetic tests. Remaining: complete tool/resource provenance and a repository-wide resource
    registry for unrelated workflows. Batch preflight, content-based confidence-record rejection,
@@ -26,11 +26,12 @@ registered thresholds or rerun sample analyses.
 8. Comparator: duplicate/conflict safeguards, callable-only metrics and explicit expected-panel
    denominators are implemented and synthetic-tested. Raw/contextual/ancestral/derived AD now
    appends to status tables and matrix/expected reports, without changing calls/scores.
-   Source-side reject evidence for exact ordinary-VCF records implemented with driver companions;
-   missing table IDs are not rejected loci. Remaining: trusted coordinate/allele crosswalks
-   and broader production/allele validation. Synthetic identity-chain ordinary-VCF smoke tests
-   with real Picard 2.27.1 and GATK 4.6.2.0 passed on 2026-12-24; backend-created tabix indexes
-   are rebuilt. See [reject checks](annotate/LIFTOVER.md#source-record-reject-evidence).
+   [Source-side rejects](annotate/LIFTOVER.md#source-record-reject-evidence) and
+   [reciprocal chrY SNP crosswalks](annotate/LIFTOVER.md#reciprocal-chry-marker-crosswalks)
+   are implemented. The December 24 batch fix rebuilds backend-created tabix indexes.
+   December 29 public marker tests found reverse-strand INFO/AA errors with both Picard
+   and GATK. Next, preserve the original conversion, test a separately bound corrected
+   catalogue on reciprocal SNPs and expand public validation. Keep nonreciprocal hits out.
    Versioned source/table bindings, exact selected/expected panel hashes and report byte hashes are
    now shared with the resolver (synthetic-tested). V1/V2 bindings remain verifiable; tables without
    companions remain explicitly unverified and old tables do not acquire invented AD.

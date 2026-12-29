@@ -31,7 +31,7 @@ See also `TODO.md` for pending improvements to build scripts.
 
 ## Testing Guidelines
 - There is no repository-wide test runner. `sh annotate/run_tests.sh` runs the focused annotation
-  suites (synthetic comparator/provenance/reject/allele-depth/reference/resource/backend/supervisor/batch/resolver tests and the local-tree checks).
+  suites (synthetic comparator/provenance/crosswalk/reject/allele-depth/reference/resource/backend/supervisor/batch/resolver tests and the local-tree checks).
 - Validate changes by running the affected script on representative data and checking outputs with domain tools (e.g., `samtools`, `bcftools`).
 - Use `results/` PDFs as qualitative comparisons where relevant.
 - Synthetic marker regressions: `python3 annotate/test_y_haplo_from_markers.py`; local-tree checks:
@@ -117,7 +117,10 @@ In addition to this file:
   The ordinary-VCF batch driver rejects confidence records by content. Use a new/empty output
   directory; failed stages/logs are retained, and only validated complete batches are published.
 - Comparator IDs across assemblies need a verified crosswalk. Complement permission is not
-  identity verification; callable agreement is not accuracy and alias counts are not molecules.
+  identity verification. Use `annotate/marker_crosswalk.py` for chrY VCF SNPs with both indexed
+  references and chain directions, then `--key-mode id --crosswalk` and explicit `--assembly`
+  assignments. Preserve exclusions, especially nonreciprocal loci and stale reverse-strand AA.
+  Callable agreement is not accuracy and alias counts are not molecules.
 - Both drivers use `annotate/liftover_rejects.py` for ordinary VCF conversion and reject bindings.
   Match evidence only to the actual source: clean hg38 marker VCF or native hs1 sample VCF
   (resolver `--hash-input`). Never label missing IDs, unqueried rows or duplicate keys as a

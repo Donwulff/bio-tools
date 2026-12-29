@@ -1,8 +1,8 @@
 ## annotate - VCF file annotation and manipulation
 
 See [LIFTOVER.md](LIFTOVER.md) for the reference/conversion guide and known comparison limits, and
-[the situation review](../SITUATION.md) for evidence status and unmerged Work PRs. Current Iceman
-placement uses read-level pileups and the local tree. VCF label rankings remain exploratory.
+[the situation review](../SITUATION.md) for evidence status and the locally preserved Work assessments.
+Current Iceman placement uses read-level pileups and the local tree. VCF label rankings remain exploratory.
 
 ### annotate_y.sh
 Historical script used for annotating Tyrolean Iceman GRCH38 mapped Y-chromosome with ISOGG gbrowse data.
@@ -467,6 +467,15 @@ Outputs:
 - per-run private/shared VCFs
 - optional per-position comparison (`--regions-file`) for marker checks.
 
+### marker_crosswalk.py
+
+Audit a requested chrY SNP panel against the two marker VCFs, both indexed FASTAs and
+both chain directions. The TSV preserves every requested ID and records exclusions.
+Use [the crosswalk and three-way comparison commands](LIFTOVER.md#reciprocal-chry-marker-crosswalks)
+before drawing conclusions across hg38 and hs1. A successful marker conversion can still
+carry an incorrectly oriented ancestral allele. The dual driver does not run this audit
+automatically. Run `python3 annotate/test_marker_crosswalk.py` for synthetic regressions.
+
 ### compare_marker_status_sets.py
 Comparator for `*.marker_status.tsv` outputs across multiple datasets.
 Useful for side-by-side checks such as:
@@ -484,11 +493,13 @@ Outputs:
 - `<prefix>.provenance.json`: source/table bindings, selected/expected panel hashes, filter policies
   and report byte hashes; see [the provenance contract](#marker_provenancepy).
 
-Use `--key-mode locusid` only on a common assembly; `--key-mode id` needs verified marker identities
-across assemblies. Duplicate dataset names, malformed rows and duplicate comparison keys are
-rejected before reports are opened. `--duplicate-policy collapse-identical` permits only exact
-duplicate rows, reports the collapse and never chooses between conflicting calls. Conflicting
-alias calls for the same locus and ancestral/derived contrast are also rejected.
+Use `--key-mode locusid` only on a common assembly. For hg38 and hs1, use `--key-mode id`
+with `--crosswalk` and one `--assembly NAME=BUILD` per input. This requires resolver companions,
+matching source VCFs and unique definitions. Bare ID mode assumes external identity checks.
+Duplicate dataset names, malformed rows and duplicate comparison keys are rejected before
+reports are opened. Outside crosswalk mode, `--duplicate-policy collapse-identical` permits
+only exact duplicate rows, reports the collapse and never chooses between conflicting calls.
+Conflicting alias calls for the same locus and ancestral/derived contrast are also rejected.
 
 Allele checks use the same ancestral/derived rule as the resolver (`marker_schema.py`). REF/ALT
 swaps preserving biological alleles are allowed. Complemented **single-base** definitions require
@@ -509,12 +520,15 @@ not infer a path, decide equivalence, or validate the expected panel as ground t
 totals count supplied IDs, not independent loci: equivalent aliases can represent the same allele. Keep modern
 expected panels and every per-sample report outside the repository.
 
+For a two-way comparison after [building and reviewing the audit](LIFTOVER.md#reciprocal-chry-marker-crosswalks),
+supply an expected panel limited to verified IDs and retain the full audit separately.
+
 ```bash
 python3 "$REPO_ROOT/annotate/compare_marker_status_sets.py" \
-  --input "native=$ANALYSIS_DIR/native.marker_status.tsv" \
-  --input "lifted=$ANALYSIS_DIR/lifted.marker_status.tsv" \
-  --key-mode id --expected-states "$ANALYSIS_DIR/expected-path.tsv" \
-  --out-prefix "$ANALYSIS_DIR/comparison"
+  --input "native=$RUN/hs1_from_markers_lifted.marker_status.tsv" --assembly native=hs1 \
+  --input "lifted=$RUN/hg38_from_sample_lifted.marker_status.tsv" --assembly lifted=hg38 \
+  --key-mode id --crosswalk "$CROSSWALK" --allow-reverse-complement \
+  --expected-states "$ANALYSIS_DIR/expected-path.tsv" --out-prefix "$ANALYSIS_DIR/comparison"
 ```
 
 Existing reports are refused unless `--force` is explicit; input files can never be overwritten.

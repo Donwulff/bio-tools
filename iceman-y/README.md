@@ -1,6 +1,6 @@
 # Ötzi's Y-haplogroup
 
-Repository/workstream status, the unmerged Work assessments and interpretation limits are tracked in
+Repository status, the locally preserved Work assessments and interpretation limits are tracked in
 [the dated situation review](../SITUATION.md). This page reports the project's read-level case;
 metadata-only candidate research does not change its placements.
 

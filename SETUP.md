@@ -157,3 +157,10 @@ identity-chain smoke test is recorded in
 [RUNLOG.md](RUNLOG.md#2026-12-24---real-backend-smoke-test-and-index-regression);
 it does not establish production conversion, biological correctness, or gVCF
 block support.
+
+The later [public marker checks](RUNLOG.md#2026-12-29---reciprocal-marker-crosswalks)
+used the full hs1 reference with a 6 GiB heap after Picard exhausted 2 GiB. Heap
+needs depend on the target reference even for a handful of markers. Both backends
+left reverse-strand ancestral alleles unchanged in those checks. Follow the
+[reciprocal crosswalk guide](annotate/LIFTOVER.md#reciprocal-chry-marker-crosswalks)
+before comparing across builds.

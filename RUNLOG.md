@@ -2095,3 +2095,85 @@ outputs were removed. No private sample input, production reference/chain
 conversion, cross-assembly allele validation, or gVCF block conversion was
 performed; these results do not establish biological accuracy or block-liftover
 support.
+
+## 2026-12-29 - Reciprocal marker crosswalks
+
+Checked public YBrowse markers on two deliberately selected panels using Picard 2.27.1
+and GATK 4.6.2.0. These are software checks. There was no private sample analysis,
+read remapping, change to a registration or new placement. The December 24 identity
+chain did not exercise these orientation or round-trip cases.
+
+| Public input | SHA-256 of local bytes |
+|---|---|
+| YBrowse `snps_hg38.vcf.gz`, header dated 2026-02-23, Thomas Krahn / YSEQ | `35d610720c9f55da683ef997217a0a7cf0f1182e3cd3002c966601ac6630fc96` |
+| `GCA_000001405.15_GRCh38_no_alt_analysis_set_masked.fna` | `f745eedd96e12448fb96e89837316d1b9262f7b9707c364cfe414d1c4238e49c` |
+| `chm13v2.0_maskedY_rCRS.fa.gz` | `50cc19a6f7c722b8953acc951120150aef4e8692613b4fbb02d1f0db5831a060` |
+| `hg38ToHs1.over.chain.gz` | `926d4583eda8f90c88434293859b06906573f2469630e898b8b475ac8751327a` |
+| `hs1ToHg38.over.chain.gz` | `24fc084cacd12c78b52a6827f1e876eb4968174e2bac8646b4f12ad622829b5f` |
+
+The first panel used the two public lists plus 12 records in a negative-strand
+chain interval. The second targeted three reciprocal swaps and three reciprocal
+negative-strand loci to isolate the allele check. Recreate the ID lists from the repo
+root with `WORK` set to a fresh external directory.
+
+```bash
+awk '!/^#/ && NF {print $1}' markers/backbone_control.txt markers/L166_defining.txt > "$WORK/first.ids"
+printf '%s\n' FTC39656 KHU7363 FT227640 C116887 Y294059 FTJ9861 FTH36385 FTG9878 \
+  FTD82318 FTG29459 C224722 C135349 >> "$WORK/first.ids"
+printf '%s\n' MF653669 MF653757 PF6110 TY100566 MF657049 C123454 > "$WORK/second.ids"
+```
+
+Reproduction template for either list. Set `IDS` to that list and `OUT` to a new directory.
+The first panel used full references. Picard ran out of heap at 2 GiB while loading hs1.
+Both backends completed with 6 GiB. For the second panel, use fresh chrY FASTAs extracted
+with `samtools faidx` from the same references, index each, make the hs1 dictionary with
+`samtools dict` and set `HEAP=1g`. This was a marker coordinate query only.
+
+```bash
+bcftools view -G --no-version -i "ID=@$IDS" -Ov resources/snps_hg38.vcf.gz -o "$OUT/subset.vcf"
+sh annotate/sanitize_marker_vcf.sh --input "$OUT/subset.vcf" --output "$OUT/clean.vcf.gz"
+for backend in picard gatk; do
+  if [ "$backend" = picard ]; then
+    set -- java "-Xmx$HEAP" -jar "$PICARD_JAR"
+  else
+    set -- gatk --java-options "-Xmx$HEAP"
+  fi
+  "$@" LiftoverVcf --INPUT "$OUT/clean.vcf.gz" --OUTPUT "$OUT/$backend.vcf.gz" \
+    --CHAIN "$CHAIN_HG38_TO_HS1" --REFERENCE_SEQUENCE "$REF_HS1" \
+    --REJECT "$OUT/$backend.reject.vcf.gz" --RECOVER_SWAPPED_REF_ALT true \
+    --WARN_ON_MISSING_CONTIG true
+  python3 annotate/marker_crosswalk.py --id-list "$IDS" \
+    --markers-hg38 "$OUT/clean.vcf.gz" --markers-hs1 "$OUT/$backend.vcf.gz" \
+    --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1" \
+    --chain-hg38-to-hs1 "$CHAIN_HG38_TO_HS1" --chain-hs1-to-hg38 "$CHAIN_HS1_TO_HG38" \
+    --out "$OUT/$backend.crosswalk.tsv"
+done
+cmp "$OUT/picard.crosswalk.tsv" "$OUT/gatk.crosswalk.tsv"
+```
+
+Both backends produced byte-identical audit TSVs per panel. The separate JSON companions
+describe the actual resources for each build. These direct backend invocations did not
+create driver reject companions.
+
+| Panel | Requested | Exact hg38 records | Lifted | Verified | Other audit outcomes |
+|---|---:|---:|---:|---:|---|
+| First | 31 | 24 | 24 | 12 | Seven literal IDs absent from the source subset. All 12 reverse records mapped back elsewhere. Nine had invalid AA and three had an inverted ancestral assignment within an A/T or C/G pair. |
+| Second | 6 | 6 | 6 | 3 | All three REF/ALT swaps passed. The three reciprocal reverse records failed only on AA. |
+
+Both converters retained the original INFO/AA on these reverse records while complementing
+REF/ALT. A permissive complement flag cannot fix this. See the [ordered follow-up](SITUATION.md#next-work-in-order).
+These selected examples cannot estimate a genome-wide error rate.
+
+Audit TSV SHA-256 values were `104d349a2b1906a803cf8f1e2242d22bdbbf80fb1c9f8abfd32a871e2faf7982`
+(first) and `b6f6def0a43a0cbdc9458f42b82000da3f1386b0a028bb3e831e881285807c18` (second).
+For each first-panel conversion, the resolver and [three-way comparator](annotate/LIFTOVER.md#compare-the-verified-panel)
+also ran on synthetic calls. Two hg38 inputs and one hs1 input used a single haploid
+ALT call at the respective PF3147 coordinate with DP 10 and GQ 40. Only one of the
+12 verified markers was jointly callable per pair. The two matrices matched byte for
+byte. This tests selection and reporting, without comparing real callers or samples.
+
+Validation of `d5e8730` with `sh annotate/run_tests.sh` passed 338 unit tests
+(including 20 crosswalk tests) and 40 tree checks. ShellCheck passed for the test
+runner. The two-way and three-way documentation examples also ran against synthetic
+calls with the first public panel and extracted chrY references. The fresh audit
+matched the full-reference TSV. No private sample files were used.

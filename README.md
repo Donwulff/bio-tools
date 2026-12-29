@@ -1,8 +1,10 @@
 # bio-tools
 Bioinformatics tools and snippets
 
-Start with [SITUATION.md](SITUATION.md) for the dated repository review: current evidence,
-ChatGPT Work PRs, workflow limitations and remaining tasks. Methods and run history are in
+Start with [the current handoff](SITUATION.md#compact-handoff) for evidence, Work PRs,
+workflow limits and the next tasks. For hg38 and hs1 Y-marker comparisons, follow the
+[reciprocal SNP crosswalk guide](annotate/LIFTOVER.md#reciprocal-chry-marker-crosswalks).
+Methods and run history are in
 [METHODS.md](METHODS.md), [NOTES.md](NOTES.md) and [RUNLOG.md](RUNLOG.md).
 For local Java backend provisioning, resource locations, and persistent output
 paths, see [SETUP.md](SETUP.md).

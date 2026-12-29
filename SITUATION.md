@@ -1,74 +1,45 @@
 # Repository Situation Review
 
-Reviewed **2026-10-28** against `master` at `43273c02ce4a0bd788118d4da6c2a46460894d29`,
-the current scripts and committed public tables, the available session history, and GitHub PR
-metadata. This is a documentation audit, not a new sequencing experiment or amendment to a
-registered test. Modern sample identifiers, paths, genotypes and comparison counts are deliberately
-excluded.
-
 ## Compact Handoff
 
-Updated **2026-12-24** for the local checkpoint, reusable-tooling follow-up, and synthetic
-real-backend smoke test. The remote inventory below retains its 2026-10-28 date; remote status
-was not rechecked as part of committing local work.
+Updated **2026-12-29**. The first review covered the research record through 2026-10-28
+at `43273c02ce4a0bd788118d4da6c2a46460894d29`. The current tooling includes the December
+follow-ups below. The Iceman interpretation, registered outcomes and private sample results
+were not rerun or changed.
 
-- The documentation reconciliation, reviewed Work research snapshots and marker-resolver
-  corrections are preserved in local commits. No push or remote PR merge was performed.
-- Subsequent comparator and shared-reference safeguards are preserved in focused local commits.
-  These use 29 comparator, 27 reference and 41 resolver synthetic tests plus 40 tree checks;
-  no sample analysis or registered outcome was rerun.
-- Batch liftover now preflights every input, rejects unsupported gVCF confidence records from
-  content and validates staged outputs before publishing a complete directory. This adds 26
-  synthetic lifecycle/scanner tests; no production Picard conversion or sample analysis was run.
-- Reference discovery and trusted local config loading are now shared by the liftover drivers.
-  Resource helpers honor configured locations, spaced roots stay intact, and explicit CLI settings
-  win over config. Extended-reference selection requires opt-in in both drivers. The focused runner
-  includes synthetic resource/config tests and the expanded batch suite; no sample analysis was run.
-- GATK/Picard selection and JVM/tool argument building now share one backend implementation.
-  Batch/dual-Y dictionaries use the selected liftover backend; staging uses the same policy on
-  demand. Synthetic backend/lifecycle tests cover all three execution modes and batch cancellation.
-  A separate 2026-12-24 synthetic identity-chain ordinary-VCF smoke test ran real Picard 2.27.1
-  and GATK 4.6.2.0 directly and through the batch driver; the batch runs included primary subsets.
-  It exposed and fixed failure to rebuild backend-created tabix indexes. Final validation: 318
-  unit tests and 40 tree checks. This is not production sample conversion, cross-assembly allele
-  validation, or gVCF block validation. See [the smoke-test ledger](RUNLOG.md#2026-12-24---real-backend-smoke-test-and-index-regression).
-- Standalone reference preparation and dual-Y execution now share process supervision before
-  config/tools. PID-targeted INT/TERM/HUP requests stop their working groups, with bounded cleanup
-  and nested-driver ownership. Synthetic tests exercise all three backends; no sample analysis
-  was rerun. This does not add standalone publication/rollback or SIGKILL/power-loss protection.
-- Resolver/comparator panel provenance now uses shared versioned hashes: raw catalogue/index
-  bytes, emitted definitions, selected/expected panels and status/report bindings. New companions
-  are verified before filtering; legacy tables are explicitly unverified unless strict mode rejects
-  them. No historical outputs or private analyses were regenerated, and no crosswalk/accuracy claim
-  follows from these hashes.
-- New resolver tables append raw/sample-context and exact ancestral/derived AD components, with
-  missing, malformed, partial and block evidence explicitly distinguished. Comparator matrix/
-  expected reports carry these fields; calls, filtering and ranking weights are unchanged. V2
-  status provenance retains V1 compatibility and the same definition hash. No sample analysis ran.
-- Completed tooling: native gVCF block-base lookup, all-state quality thresholds, explicit filtered
-  evidence and backward-compatible status-table consumption. Validation: 41 synthetic tests,
-  40 tree checks and four public placement datasets reproduced without changed results.
-- Recheck with `sh annotate/run_tests.sh` and `git diff --check`. Details are in
-  [the resolver follow-up](RUNLOG.md#2026-10-28---native-gvcf-resolver-and-quality-filter-regressions)
-  [the comparator/reference checkpoint](RUNLOG.md#2026-10-29---comparator-safeguards-and-shared-reference-validation)
-  [the batch-safety follow-up](RUNLOG.md#2026-10-29---ordinary-vcf-batch-liftover-safety)
-  [resource consolidation](RUNLOG.md#2026-10-29---shared-liftover-resource-discovery-and-config)
-  [backend consolidation](RUNLOG.md#2026-10-29---shared-liftover-backend-and-jvm-options)
-  [process supervision](RUNLOG.md#2026-10-29---standalone-liftover-driver-supervision)
-  [panel provenance](RUNLOG.md#2026-10-29---marker-panel-provenance-and-bindings)
-  and [AD export](RUNLOG.md#2026-10-29---allele-depth-export).
-- Both drivers now bind [source-side reject evidence](annotate/LIFTOVER.md#source-record-reject-evidence)
-  to ordinary VCF conversions. Comparator annotations are optional and do not infer missing
-  target identities. Next: trusted coordinate/allele crosswalks and broader real-backend validation
-  beyond the synthetic identity-chain smoke test.
-  Full gVCF block liftover is separate
-  and is **not** repaired by the native-query correction.
-- Research decisions remain in the open-work table below. Do not relaunch experiments, change
-  registrations or use private sample data as an implicit continuation of a tooling fix.
-- The commit clarification applied to the previous checkpoint; the subsequent request resumed
-  reusable-tooling work. Research extensions still need their own decisions and registrations.
-- Standing user instruction: commit finished, validated batches automatically; do not push or
-  merge remote PRs unless requested. This checkpoint does not implement the remaining research tasks.
+| Checkpoint | What can be used now |
+|---|---|
+| October research review | [Evidence and registration reconciliation](#registration-reconciliation), reviewed Work files in [iceman-y/research](iceman-y/research/) and the [case verdict](iceman-y/README.md). Both PRs remain open as of the December check. |
+| October tooling | Native gVCF interior-base lookup, all-state QC, callable/expected comparisons, [panel provenance](annotate/README.md#marker_provenancepy) and descriptive [allele depth](annotate/README.md#allele_depthpy). V1 and V2 resolver companions remain supported. |
+| Liftover drivers | [Shared resources, configuration, backend and supervision](annotate/LIFTOVER.md#references-and-resources). Ordinary VCF batch conversion adds preflight and staged publication. Standalone drivers lack that publication guarantee. Full gVCF block conversion remains unsupported. |
+| December 11 and 24 | [Source-record reject tracking](annotate/LIFTOVER.md#source-record-reject-evidence) in `a381359`, [Java and storage setup](SETUP.md) in `400576b`, batch index rebuild in `ffa4804` and [identity-chain test](RUNLOG.md#2026-12-24---real-backend-smoke-test-and-index-regression) in `c3e9a50`. These earlier checks did not settle cross-assembly identity. |
+| December 29 | [Reciprocal chrY SNP crosswalk and comparison](annotate/LIFTOVER.md#reciprocal-chry-marker-crosswalks) in `d5e8730`. The [public two-backend checks](RUNLOG.md#2026-12-29---reciprocal-marker-crosswalks) distinguish successful conversion from reciprocal coordinates and correctly oriented ancestral alleles. |
+
+### Next work in order
+
+1. **Resolve the reverse-strand AA issue before expanding the panel.** Reproduce the two
+   public checks in the ledger. Preserve the accepted VCF and reject evidence. Test a new,
+   separately named marker catalogue derived from the exact source AA only where reciprocal
+   coordinates, strand, both reference bases and the allele pair agree. Require explicit
+   provenance, a fresh resolver run and a second audit. The three reciprocal reverse SNPs
+   should then pass, the 12 nonreciprocal SNPs must stay excluded and the three swaps must
+   retain their original biological interpretation. Never flip existing calls in place.
+2. **Validate coverage on a larger public panel.** Keep a fixed requested ID list, report
+   duplicate, missing, masked, ambiguous, unsupported and nonreciprocal rows, and reconcile
+   source rejects separately. Check a fresh dual-driver run with synthetic calls, including
+   aliases, native gVCF blocks and threshold parity. The current crosswalk is an explicit
+   comparison step. It does not filter the driver's rankings.
+3. **Compare callers and conduct private QC as separate follow-ups.** Establish comparable
+   inputs, tool versions and expected-path definitions for PathPhynder/Yleaf before changing
+   scoring. For a private run use the same verified marker panel for native hs1, lifted hg38
+   and direct hg38. Keep all identifiers, calls, audit files and results external. Review
+   callable denominators and missingness before interpreting conflicts. No private run is
+   implied by this handoff.
+
+Run `sh annotate/run_tests.sh` and `git diff --check` after changes. Commit validated work
+in focused batches. Leave pushes and remote merges to an explicit request. See
+[TODO.md](TODO.md) for supporting engineering tasks and [remaining decisions](#remaining-decisions)
+for separate research questions.
 
 ## Start Here
 
@@ -89,11 +60,15 @@ this review points to those corrections without rewriting preregistrations after
 
 ## Branches and ChatGPT Work
 
-GitHub was checked on the review date. The working tree was clean at entry. Local
-`tooling/se-adna-y-pipeline`, `master`, the locally recorded `origin/master` and GitHub's live
-`master` all point to `43273c0`; the July note saying that tooling branch was ahead and unmerged is
-now historical.
-No merge, rebase, commit or push was performed in this review.
+The October review found the tooling branch, local master and remote master together
+at `43273c0`. That equality was a historical checkpoint. By the start of the 2026-12-29
+follow-up local `master` had reached `c3e9a50` and the local tracking ref `origin/master`
+was at `a381359`. Neither is a claim about the current remote tip.
+
+**Rechecked 2026-12-29.** GitHub reported both PRs open and unmerged at the same head
+commits. A direct Git comparison found no differences between the three local research
+files and the corresponding PR revisions. Their contents are already available locally.
+Only the remote PR dispositions remain open.
 
 | Work item | Verified state | Content and consequence |
 |---|---|---|
@@ -276,13 +251,13 @@ rule after its outcome is known.
 | FC3, supplement parsing | FC3 repair needs a separate registration/rerun; independent spreadsheet-parser check remains unrecorded |
 | Modern three-way QC | Repeat with identical marker definitions, native gVCF evidence, explicit missingness and trusted expected-path definitions; keep every result external |
 | Liftover tooling | Reference checks, shared discovery/config/backend, standalone process supervision and ordinary-VCF batch preflight/staged publication implemented; tool/resource provenance and other drivers' publication safety remain open, as does gVCF block conversion |
-| Marker comparator | Duplicate/allele guards, callable/expected-panel reports, selected/expected hashes, descriptive AD and exact source reject evidence implemented; verified crosswalks remain open |
+| Marker comparator | Reciprocal chrY VCF SNP crosswalks implemented alongside callable/expected reports, AD, panel hashes and source rejects. Reverse-strand AA handling and wider validation are next |
 | Marker resolution/quality | Native-reference block lookup, all-state thresholds, source/emitted-panel hashes and status bindings implemented with synthetic tests; matched-panel sample QC and broader allele validation remain pending |
 | Ranking output | Separate marker evidence from clade placement; retain current heuristic weights as descriptive, not learned probabilities |
 | Novel scan and external callers | `y_novel_scan.py` is still absent; PathPhynder/Yleaf cross-checks and optional installs have no recorded end-to-end validation |
 | Broader analyses | Exomiser/PharmCAT, phenotype review and multi-platform modern integration were discussed, not completed in this record |
 
-The passed tree tests check code and the local topology's encoded rules, not the truth of every
-scientific assumption. This review ran the existing 40 checks and reproduced placements from the
-committed public pileups in temporary storage; it did not remap samples, change thresholds or
-rerun claim-bearing experiments. See the dated [review ledger](RUNLOG.md#2026-10-28--situation-review).
+The tree tests check code and the local topology's encoded rules. The October review ran
+the existing 40 checks and reproduced placements from the committed public pileups in
+temporary storage. It did not remap samples, change thresholds or rerun claim-bearing
+experiments. See the dated [review ledger](RUNLOG.md#2026-10-28--situation-review).
