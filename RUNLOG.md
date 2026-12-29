@@ -2599,3 +2599,166 @@ command reproduced the full flank TSV byte for byte. A separate Biopython check
 confirmed the assigned strands and AA comparisons for all 685 oriented rows
 of the wider audit and 24 of the original controls with a resolved orientation.
 Python compilation, local documentation links and `git diff --check` passed.
+
+## 2026-12-30 - BigTree scoring stress test
+
+**The 899 matches are useful for diagnosing scoring behavior. They cannot establish
+independent placement accuracy.** The current automatic ranker can select a clade
+with no derived votes when other clades accumulate more ancestral penalties. No
+score, threshold, prior placement or registration changed. All modern data stayed
+external. Only public releases and aggregate counts are used here.
+
+### Independence and matching
+
+[Martiniano et al., methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC8857924/)
+describe a tree inferred with RAxML from 121,966 variable sites in 2,014 people,
+including 1000 Genomes data. The local Phase 3 chrY VCF header describes genotype
+replacement using likelihoods or phylogenetic imputation. It does not distinguish
+those cases in the GT-only SNP records. The [pathPhynder changelog](https://github.com/ruidlpm/pathPhynder/blob/5f1a1934deabecce2c90b649e7ea7a93f842f6f1/CHANGELOG.md)
+records the V2 nomenclature update toward ISOGG. Sharing a sample, a call source,
+a marker and a labelling convention are separate sources of dependence.
+
+Checked both Newick files and all three VCF headers in pathPhynder 1.3.1 at
+`5f1a1934deabecce2c90b649e7ea7a93f842f6f1`. Both versions have one tip per
+column. Removing just the final haplogroup suffix leaves the same column order
+and all 2,013 rooted internal clades identical. The older GRCh38 VCF retains
+legacy build metadata. Use its positions as an additional exclusion list.
+The two GRCh37 VCFs had identical decompressed data rows.
+
+Match the full subject field immediately before source and label to a Phase 3
+column. Of 1,233 columns, 332 were absent and two matched both Polaris and Simons
+tips. Exclude both ambiguous cases. The remaining 899 comprise 731 `1K-low-other`,
+50 `1K-low`, 109 Polaris and nine Simons. Group the two 1K sources together
+and the other two together. A source tag cannot certify a separately generated
+call set. Only 21 full tip labels were unchanged between releases. The first
+letter was stable in all 899. Use that letter for a descriptive comparison only.
+
+For a consistency check on the join, take unique-position PASS biallelic A/C/G/T
+SNPs with FORMAT GT on both GRCh37 inputs. There were 49,132 exact POS/REF/ALT
+matches. Across jointly nonmissing GTs the two 1K groups differed at 538 of
+36,942,031 pairs and the other groups at 251 of 5,793,591 pairs. Most comparisons
+are reference matches. The counts with at least one ALT were 476,666 and 73,525.
+The following screen excludes all BigTree variant positions, including mismatches
+and non-SNP records.
+
+### Site selection before scoring
+
+Start with 60,457 Phase 3 SNPs passing the same uniqueness and type checks.
+Require a unique reciprocal hg19/GRCh37 Y to hg38 chrY chain projection with
+the same strand on return. Check GRCh37 REF against hs37d5 and orient the pair
+to the hg38 reference, allowing REF/ALT swaps. Of 60,453 passing sites, 49,497
+occur in BigTree and 10,956 occur in neither its GRCh37 nor GRCh38 variant list.
+Only five of the [2,709 original matched loci](#fixed-public-panel) and 11 of the
+[677 reverse controls](#selecting-reverse-sites) survive with matching alleles.
+Neither small overlap provides broad tree coverage.
+
+Expanding to the frozen hg38 YBrowse VCF matched 9,966 of the 10,956 positions
+and yielded 10,128 literal IDs. Audit the two YBrowse releases without correcting
+ancestral alleles. Of 7,642 verified IDs, 7,315 had unique 51-base flanks on each
+side in the same orientation as the reciprocal chains. These represent distinct
+coordinates, including 31 reverse sites. The initial exclusions were 2,364 absent
+hs1, 102 ancestral conflicts, five contrast conflicts, 12 return coordinate
+mismatches, two unmapped returns and one unsupported hs1 record.
+
+The exclusion applies to the **released variant lists**. Tree construction also
+considered invariant sequence. Shared samples, imputation, linked ancestry and
+catalogue overlap remain. No independent hs1 or hg38 sample calls were available
+for this comparison.
+
+### Reproduce the aggregate control
+
+Use a fresh external working directory with absolute paths. The
+[replay script](annotate/replay_bigtree_control.py) checks SHA-256 digests of
+the frozen public resources. Use the [pathPhynder data directory](https://github.com/ruidlpm/pathPhynder/tree/5f1a1934deabecce2c90b649e7ea7a93f842f6f1/data/BigTree_Y)
+as `BIGTREE`, the 1000 Genomes `ALL.chrY.phase3_integrated_v1a.20130502.genotypes.vcf.gz`
+as `PHASE3`, and indexed hs37d5.fa as `REF37` (contig Y). Use UCSC
+[hg19ToHg38](https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz)
+and the uncompressed [hg38ToHg19](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/liftOver/hg38ToHg19.over.chain.gz)
+as `TO38` and `TO37`. Use the same [YBrowse VCFs and chrY references](#sources-and-original-controls)
+and [hg38/hs1 chains](#2026-12-29---reciprocal-marker-crosswalks) as before.
+Biopython 1.86 reads the trees. The marker checks require pysam. No read mapping,
+Java conversion or per-sample reports are needed.
+
+```bash
+set -eu
+cd "$WORK"
+set -- --bigtree "$BIGTREE" --phase3 "$PHASE3" --to37 "$TO37"
+python3 "$REPO_ROOT/annotate/replay_bigtree_control.py" "$@" prepare \
+  --ref37 "$REF37" --ref38 "$REF_HG38" --markers "$YB_HG38" --to38 "$TO38"
+bcftools view -G --no-version -i "ID=@eligible.ids" -Oz "$YB_HG38" -o hg38.vcf.gz
+bcftools view -G --no-version -i "ID=@eligible.ids" -Oz "$YB_HS1" -o hs1.vcf.gz
+(
+  set -- --id-list eligible.ids --markers-hg38 hg38.vcf.gz --markers-hs1 hs1.vcf.gz \
+    --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1"
+  python3 "$REPO_ROOT/annotate/marker_crosswalk.py" "$@" \
+    --chain-hg38-to-hs1 "$CHAIN_HG38_TO_HS1" --chain-hs1-to-hg38 "$CHAIN_HS1_TO_HG38" \
+    --out disjoint.tsv
+  python3 "$REPO_ROOT/annotate/check_marker_flanks.py" "$@" --width 51 --out flanks.tsv
+)
+python3 "$REPO_ROOT/annotate/replay_bigtree_control.py" "$@" score
+```
+
+### What the four rules selected
+
+Hold the Phase 3 haploid GT fixed. Assign ancestral or derived by orienting
+the verified hg38 AA back to GRCh37. Keep missing GT as a no-call. There were
+36,402 missing of 6,576,185 genotypes. No DP or GQ was inferred. Use hg38 HG
+and ISOGG labels on both representations as in matched rankings. Only the
+build-specific REF/ALT can change the transition discount. Of the 7,315 loci,
+35 swapped REF/ALT after orientation. Of 2,883 voting loci, 19 contributed
+to more than one top-level clade. The 20 clades had between one and 693 loci.
+
+Compare only the top-level automatic selection. Keep the existing score, vote
+and lexical tie-breaks. Count first-place score ties separately from ties that
+also share derived and ancestral vote counts. The latter depend on lexical order.
+
+| Unit | Derived weights | Same first letter as BigTree | Positive score | No derived votes | Score tie | Lexical tie-break |
+|---|---|---:|---:|---:|---:|---:|
+| Candidate | Default | 4 | 296 | 580 | 26 | 3 |
+| Candidate | Equal | 4 | 296 | 580 | 26 | 3 |
+| Locus | Default | 1 | 295 | 580 | 416 | 393 |
+| Locus | Equal | 1 | 295 | 580 | 416 | 393 |
+
+Each row covers 899 matches. Switching units changed three winners. Equal weights
+changed none. The hs1 representation produced the same winners for each rule.
+Among the 781 low-coverage 1K tips, 499 selections had no derived votes.
+Among the 118 Polaris or Simons tips, 81 had none. The pattern persists in both
+source groups.
+
+In 895 cases the clade matching the BigTree letter had at least one derived
+site. Yet a clade represented by just one site won 595 times. A clade with
+one ancestral vote scores −1. A clade with ten ordinary derived votes and
+20 ancestral votes scores −10. The ranker charges for ancestral markers
+across the entire clade, including markers on other branches. The sparser
+clade can therefore win without any derived support. Changing label weights
+or counting units leaves that mechanism in place.
+
+An exploratory check after the four comparisons traced 590 default selections
+to M. Its only voting row, `Y6167,FGC31632`, carries `HG="M241,unknown"` and
+`ISOGG="J,unknown"`. The parser expands the bare token `M241` under M and
+also counts J. The same catalogue uses `J2-M241` elsewhere. A leading letter
+alone cannot distinguish a marker name from a path. P also won 267 times.
+An upstream label and a terminal label can have different first letters.
+
+As a diagnostic, drop all 19 rows with more than one candidate root before
+tallying the same hg38 calls. With default candidate scoring, 590 winners changed.
+F, also represented by one site, won 402 times. Zero-derived winners increased
+to 593. Treat this as a sensitivity check only. Removing ambiguous rows alone
+does not address the penalty for broad clades.
+
+This panel deliberately omits BigTree variants and can deplete informative
+backbone markers. Do not extrapolate its letter agreement to other panels
+or use it to pick weights. Keep the 899 as development controls. A placement
+benchmark still needs independently established paths and comparable native
+evidence. The [handoff](SITUATION.md#next-work-in-order) distinguishes reporting
+fixes from that research.
+
+The full replay using `y_rank_sensitivity.tally` agreed with a separate
+matrix calculation using the same candidate parser and ranking rule across
+all four rules and both source groups. The latter counted candidate or locus
+votes per clade by matrix multiplication. Repeating the selection and audit
+commands reproduced the ID list and both TSVs byte for byte. A mismatched
+Phase 3 input and a truncated flank TSV both failed the replay's digest checks.
+`sh annotate/run_tests.sh` passed 368 unit tests and 40 tree checks. The public
+replay is separate from that suite. Compilation, local Markdown links and
+`git diff --check` passed.

@@ -469,6 +469,10 @@ Ranking weights are unchanged. In particular, the deamination heuristic uses REF
 so REF/ALT swaps can still change weights even when marker statuses agree.
 Use the [fixed-call comparison](README.md#y_rank_sensitivitypy) to inspect the effects
 of equal derived weights and one vote per locus per clade without rerunning liftover.
+Review derived votes and the number of voting loci even when both builds agree.
+In the [BigTree stress test](../RUNLOG.md#2026-12-30---bigtree-scoring-stress-test)
+the same genotypes yielded matching winners across marker representations, often
+with no derived evidence for the selected clade.
 
 ### Audit existing catalogues
 

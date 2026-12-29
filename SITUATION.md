@@ -2,7 +2,7 @@
 
 ## Compact Handoff
 
-Updated **2026-12-29**. The first review covered the research record through 2026-10-28
+Updated **2026-12-30**. The first review covered the research record through 2026-10-28
 at `43273c02ce4a0bd788118d4da6c2a46460894d29`. The current tooling includes the December
 follow-ups below. The Iceman interpretation, registered outcomes and private sample results
 were not rerun or changed.
@@ -18,6 +18,7 @@ were not rerun or changed.
 | December 29 ranking review | Automatic selection now expands every clade from its own root. [Per-branch reports](annotate/README.md#reading-the-clade-report) distinguish candidate votes, callable rows and loci. See the [sensitivity results](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting) and [frozen backend versions](SETUP.md#frozen-comparison-baseline). |
 | December 29 scoring comparison | [Fixed-call results](RUNLOG.md#2026-12-29---fixed-call-scoring-comparison) and [comparison tool](annotate/README.md#y_rank_sensitivitypy) separate weighting, counting and ties. No defaults changed. |
 | December 29 reverse controls | [Chain-independent strand check](annotate/README.md#check_marker_flankspy) and [677-site synthetic comparison](RUNLOG.md#2026-12-29---reverse-strand-controls) include A/T, C/G, missing calls and deliberate conflicts. The tested Yleaf T2T table retained hg38 alleles. Five YBrowse ancestry conflicts remain unresolved. |
+| December 30 scoring stress test | [899 BigTree matches](RUNLOG.md#2026-12-30---bigtree-scoring-stress-test) exposed automatic winners with zero derived votes in 580 cases. Shared sources, phylogenetic imputation and a single callset limit this to a diagnostic. |
 
 Use **`--verified-panel panel.ids`** for cross-assembly rankings. It selects and rechecks
 the catalogues before resolving calls and choosing a clade. The [driver now requires
@@ -28,22 +29,26 @@ rejects alongside both audits.
 
 ### Next work in order
 
-The four scoring combinations have been compared on fixed calls. A shared winner can
-reflect a lexical tie-break. Review both tie columns and the number of voting loci
-before interpreting agreement. Preserve the existing scoring defaults.
-
-1. **Benchmark scoring on independent evidence.** The synthetic pathPhynder tree tests
-   the interface. Define a trusted topology, expected paths, comparable evidence on
-   both builds and tie handling before inspecting results. Compare the four rules
-   without tuning on the evaluation samples. Track disagreements and missingness.
-   First identify a public benchmark with expected paths established independently
-   of the scoring labels. Document overlaps and exclusions before running it.
-2. **Review unresolved marker definitions.** Seek independent ancestral assignments
+1. **Make unsupported automatic selections visible.** Carry the winning clade's
+   derived votes, score and tie information into sensitivity and dual-Y summaries.
+   Flag zero derived support separately from nonpositive scores. Test sparse
+   clades against heavily represented clades and check all-missing inputs.
+   Audit ambiguous tokens such as bare `M241` beside ISOGG J. Avoid treating
+   every letter-plus-number token as a path or suppressing genuine paths.
+   Preserve the historical rankings and defaults for reproducibility.
+2. **Design a separate placement benchmark.** The 899 BigTree matches are now
+   development controls. Excluding published tree variants still leaves shared
+   samples, imputation and linked evidence. Find independent expected paths
+   and native calls on both builds. Freeze topology, comparable evidence,
+   missingness, abstention and tie rules before comparing scoring approaches.
+   Include a topology-aware test that separates sibling markers from direct
+   contradictions. Keep training and evaluation samples separate.
+3. **Review unresolved marker definitions.** Seek independent ancestral assignments
    for M9406, Y8325, YP2257, YP2258 and YP2260. Keep them out of the controls.
    Recheck Y29390's displaced context and the repeated windows separately. The
    sequence test establishes orientation only where context is unique. The two
    YBrowse releases and the tested Yleaf table cannot adjudicate ancestry alone.
-3. **Keep private QC separate.** For a future authorized analysis use the [three-way
+4. **Keep private QC separate.** For a future authorized analysis use the [three-way
    comparison](annotate/LIFTOVER.md#compare-the-verified-panel) on native hs1, lifted
    hg38 and direct hg38 with the same verified panel and thresholds. Compare native
    gVCF evidence separately. Review missingness and source losses before conflicts.

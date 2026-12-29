@@ -205,6 +205,13 @@ Ranks clade/path candidates from `*.marker_status.tsv` with tunable scoring:
 
 #### Reading the clade report
 
+**Check derived support before interpreting a winner.** Automatic ranking always
+selects a clade when there are votes, even if the best score is negative. A clade
+with one ancestral site can outrank a well-covered one with many derived sites
+and more ancestral penalties. Check `derived_votes`, `vote_score` and
+`callable_loci` together. A winner with zero derived votes supplies no positive
+placement evidence. See the [899-tip stress test](../RUNLOG.md#2026-12-30---bigtree-scoring-stress-test).
+
 ```sh
 python3 "$REPO_ROOT/annotate/y_path_rank.py" \
   --input "$RUN/hs1_from_markers_lifted.marker_status.tsv" --auto-clade \
@@ -234,6 +241,16 @@ ancestral allele and call are unchanged. For a sensitivity check, repeat with fr
 output names and `--deam-derived-weight 1 --normal-derived-weight 1`. See the
 [controlled examples](../RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
 and `python3 annotate/test_y_path_rank.py`. The default weights are unchanged.
+
+### replay_bigtree_control.py
+
+Replay the [frozen public overlap screen and aggregate scoring check](../RUNLOG.md#reproduce-the-aggregate-control)
+with Biopython, pysam and bcftools. `prepare` writes only a public marker ID list.
+After both marker audits, `score` reads the frozen Phase 3 genotypes and prints
+aggregate counts. Keep all working files external. This test holds genotypes
+fixed and changes marker representation. It cannot validate independent placements
+or compare native callsets. Keep these samples out of any held-out evaluation
+of changes motivated by the results.
 
 ### y_rank_sensitivity.py
 

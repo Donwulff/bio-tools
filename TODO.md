@@ -1,6 +1,6 @@
 # TODO
 
-Status updated 2026-12-29. Follow the [ordered handoff](SITUATION.md#next-work-in-order)
+Status updated 2026-12-30. Follow the [ordered handoff](SITUATION.md#next-work-in-order)
 for cross-assembly QC. [SITUATION.md](SITUATION.md) also tracks research and PR status.
 These tooling tasks do not authorize changes to registered thresholds or new sample analyses.
 
@@ -46,7 +46,9 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
     `--verified-panel` filters before ranking. [Sensitivity tests](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
     now cover swaps, complements, aliases and clade expansion. The summary records each
     selected clade. [Four scoring rules](annotate/README.md#y_rank_sensitivitypy) were
-    compared on fixed calls. Next, follow the [independent validation plan](SITUATION.md#next-work-in-order)
+    compared on fixed calls. The [899-tip control](RUNLOG.md#2026-12-30---bigtree-scoring-stress-test)
+    exposed sparse clades winning with zero derived votes. Surface this in summaries
+    before pursuing the [independent validation plan](SITUATION.md#next-work-in-order)
     and preserve the [frozen baseline](SETUP.md#frozen-comparison-baseline).
     Extend comparator freshness and schema checks to other drivers. Separate descriptive
     label/marker scores from topology-based placement. Do not present DP sums as supporting-molecule
