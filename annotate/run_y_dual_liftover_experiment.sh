@@ -19,6 +19,7 @@ Usage:
     --chain-hs1-to-hg38 hs1ToHg38.chain.gz \
     [--auto-clade] [--no-auto-clade] [--clade-prefix PREFIX] \
     [--markers-hg38 snps_hg38.vcf.gz] \
+    [--verified-panel IDS.txt] \
     [--markers-gff3-hg38 snps_hg38.gff3] \
     [--allow-extended-ref] \
     [--picard-jar picard.jar] \
@@ -33,6 +34,10 @@ Purpose:
   2) hs1 sample VCF -> hg38 liftover, then call against hg38 markers
   3) (if available) rank hg38-lifted sample against hg38 marker GFF3 for YFull-style terminal labels
   4) rank candidate paths (auto top-level clade by default)
+
+  --verified-panel requests reciprocal chrY SNP checks, reverse-strand AA
+  correction on eligible markers, and comparison/ranking on the matched
+  panel only. This includes verified complements and skips GFF3.
 
 Defaults:
   out-dir defaults to ./experiments/y_dual_liftover_<timestamp>
@@ -63,6 +68,8 @@ CHAIN_HG38_TO_HS1=""
 CHAIN_HS1_TO_HG38=""
 MARKERS_HG38="${YMARKERS_OUT:-}"
 MARKERS_GFF3_HG38="${YMARKERS_GFF3_OUT:-}"
+EXPLICIT_GFF3=0
+VERIFIED_PANEL=""
 PICARD_JAR="${PICARD_JAR:-}"
 LIFTOVER_BACKEND="${LIFTOVER_BACKEND:-auto}"
 OUT_DIR=""
@@ -86,7 +93,10 @@ while [ $# -gt 0 ]; do
     --no-auto-clade) AUTO_CLADE=0; shift ;;
     --clade-prefix) CLADE_PREFIX="$2"; AUTO_CLADE=0; shift 2 ;;
     --markers-hg38) MARKERS_HG38="$2"; shift 2 ;;
-    --markers-gff3-hg38) MARKERS_GFF3_HG38="$2"; shift 2 ;;
+    --markers-gff3-hg38) MARKERS_GFF3_HG38="$2"; EXPLICIT_GFF3=1; shift 2 ;;
+    --verified-panel)
+      [ -s "$2" ] && [ -f "$2" ] || { echo "ERROR: --verified-panel requires a nonempty ID file" >&2; exit 1; }
+      VERIFIED_PANEL="$2"; shift 2 ;;
     --allow-extended-ref) ALLOW_EXTENDED_REF=1; shift ;;
     --picard-jar) PICARD_JAR="$2"; shift 2 ;;
     --backend) LIFTOVER_BACKEND="$2"; shift 2 ;;
@@ -98,6 +108,11 @@ while [ $# -gt 0 ]; do
     *) echo "ERROR: unknown argument: $1" >&2; usage; exit 1 ;;
   esac
 done
+
+if [ -n "$VERIFIED_PANEL" ] && [ "$EXPLICIT_GFF3" -eq 1 ]; then
+  echo "ERROR: --verified-panel cannot include --markers-gff3-hg38" >&2
+  exit 1
+fi
 
 for threshold in "$MIN_GQ" "$MIN_DP"; do
   case "$threshold" in
@@ -213,6 +228,22 @@ python3 "${SCRIPT_DIR}/liftover_rejects.py" lift --spec "$BACKEND_SPEC" marker \
   "$MARKERS_HG38_CLEAN" "$CHAIN_HG38_TO_HS1" "$REF_HS1" "$MARKERS_HS1" "$MARKERS_HS1_REJECT"
 tabix -f "$MARKERS_HS1"
 
+PANEL_HG38="$MARKERS_HG38_CLEAN"
+PANEL_HS1="$MARKERS_HS1"
+if [ -n "$VERIFIED_PANEL" ]; then
+  MARKERS_GFF3_HG38=""
+  set -- --id-list "$VERIFIED_PANEL" --markers-hg38 "$MARKERS_HG38_CLEAN" --markers-hs1 "$MARKERS_HS1" \
+    --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1" \
+    --chain-hg38-to-hs1 "$CHAIN_HG38_TO_HS1" --chain-hs1-to-hg38 "$CHAIN_HS1_TO_HG38" \
+    --out "$OUT_DIR/requested.crosswalk.tsv" --panel-prefix "$OUT_DIR/verified"
+  [ "$ALLOW_EXTENDED_REF" -eq 0 ] || set -- "$@" --allow-extended-ref
+  python3 "$SCRIPT_DIR/marker_crosswalk.py" "$@"
+  PANEL_HG38="$OUT_DIR/verified.hg38.vcf"
+  PANEL_HS1="$OUT_DIR/verified.hs1.vcf"
+else
+  echo "WARN: rankings use unaudited catalogues; use --verified-panel IDS for matched chrY SNPs" >&2
+fi
+
 echo "Liftover sample VCF: hs1 -> hg38"
 python3 "${SCRIPT_DIR}/liftover_rejects.py" lift --spec "$BACKEND_SPEC" sample \
   "$SAMPLE_VCF_HS1" "$CHAIN_HS1_TO_HG38" "$REF_HG38" "$SAMPLE_HG38" "$SAMPLE_HG38_REJECT"
@@ -227,22 +258,34 @@ extract_markers() {
   python3 "${SCRIPT_DIR}/y_haplo_from_markers.py" "$@"
 }
 
-extract_markers "$SAMPLE_VCF_HS1" "$MARKERS_HS1" \
+extract_markers "$SAMPLE_VCF_HS1" "$PANEL_HS1" \
   "${OUT_DIR}/hs1_from_markers_lifted" "$REF_HS1" --hash-input
 
 if [ -n "$SAMPLE_GVCF_HS1" ]; then
-  extract_markers "$SAMPLE_GVCF_HS1" "$MARKERS_HS1" \
+  extract_markers "$SAMPLE_GVCF_HS1" "$PANEL_HS1" \
     "${OUT_DIR}/hs1_from_markers_lifted_gvcf" "$REF_HS1"
 fi
 
 echo "Run marker-state extraction on hg38-lifted sample branch"
-extract_markers "$SAMPLE_HG38" "$MARKERS_HG38_CLEAN" \
+extract_markers "$SAMPLE_HG38" "$PANEL_HG38" \
   "${OUT_DIR}/hg38_from_sample_lifted" "$REF_HG38"
 
 if [ -n "$MARKERS_GFF3_HG38" ] && [ -f "$MARKERS_GFF3_HG38" ]; then
   echo "Run marker-state extraction on hg38-lifted sample branch (GFF3 markers)"
   extract_markers "$SAMPLE_HG38" "$MARKERS_GFF3_HG38" \
     "${OUT_DIR}/hg38_from_sample_lifted_gff3" "$REF_HG38"
+fi
+
+if [ -n "$VERIFIED_PANEL" ]; then
+  # Require fresh resolver bindings and matching definitions before any ranking.
+  set -- --key-mode id --crosswalk "$OUT_DIR/verified.crosswalk.tsv" --allow-reverse-complement \
+    --input "native=$OUT_DIR/hs1_from_markers_lifted.marker_status.tsv" --assembly native=hs1 \
+    --input "lifted=$OUT_DIR/hg38_from_sample_lifted.marker_status.tsv" --assembly lifted=hg38 \
+    --out-prefix "$OUT_DIR/verified-comparison"
+  if [ -n "$SAMPLE_GVCF_HS1" ]; then
+    set -- "$@" --input "native_gvcf=$OUT_DIR/hs1_from_markers_lifted_gvcf.marker_status.tsv" --assembly native_gvcf=hs1
+  fi
+  python3 "$SCRIPT_DIR/compare_marker_status_sets.py" "$@"
 fi
 
 if [ "$AUTO_CLADE" -eq 1 ]; then
@@ -292,6 +335,11 @@ fi
   printf 'branch\tmetric\tvalue\n'
   printf 'global\tauto_clade\t%s\n' "${AUTO_CLADE}"
   printf 'global\tclade_prefix\t%s\n' "${CLADE_PREFIX}"
+  if [ -n "$VERIFIED_PANEL" ]; then
+    printf 'global\tranking_panel\tverified.crosswalk.tsv\n'
+  else
+    printf 'global\tranking_panel\tunaudited\n'
+  fi
   awk '
     BEGIN{b="hs1"} /^  derived:/{print b"\tderived\t"$2}
     /^  ancestral:/{print b"\tancestral\t"$2}

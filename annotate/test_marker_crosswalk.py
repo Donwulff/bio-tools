@@ -2,6 +2,8 @@
 import csv
 import gzip
 import json
+import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -90,38 +92,190 @@ class CrosswalkTest(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
         return result.stderr
 
-    def build(self, ok=True):
+    def build(self, ok=True, panel=False):
         for build, rows in (("hg38", self.hg), ("hs1", self.hs)):
             records = [f"chrY\t{p}\t{m}\t{r}\t{a}\t.\tPASS\tAA={aa}" for p, m, r, a, aa in rows]
             (self.root / (build + ".vcf")).write_text("\n".join([HEADER, *records]) + "\n")
         error = self.run_tool("marker_crosswalk", "--id-list", "ids", "--markers-hg38", "hg38.vcf",
                               "--markers-hs1", "hs1.vcf", "--ref-hg38", "hg38.fa", "--ref-hs1", "hs1.fa",
                               "--chain-hg38-to-hs1", "forward", "--chain-hs1-to-hg38", "reverse",
-                              "--out", self.table, ok=ok)
+                              "--out", self.table, *(["--panel-prefix", "matched"] if panel else []), ok=ok)
         if not ok:
             return error
         with self.table.open() as handle:
             return {r["id"]: r for r in csv.DictReader(handle, delimiter="\t")}
 
-    def resolve(self, build, name):
+    def resolve(self, build, name, matched=False):
         call = "1\t.\tA\tG\t.\tPASS\t.\tGT:DP\t1:10" if build == "hg38" else "3\t.\tG\tA\t.\tPASS\t.\tGT:DP\t0:10"
         (self.root / "sample.vcf").write_text(HEADER + "\tFORMAT\tSYNTHETIC\nchrY\t" + call + "\n")
-        self.run_tool("y_haplo_from_markers", "-i", "sample.vcf", "--markers", build + ".vcf", "-o", name)
+        catalogue = ("matched." if matched else "") + build + ".vcf"
+        self.run_tool("y_haplo_from_markers", "-i", "sample.vcf", "--markers", catalogue, "-o", name)
 
     def prepare(self):
         self.build()
         self.resolve("hg38", "a")
         self.resolve("hs1", "b")
 
-    def compare(self, *extra, ok=False, allow=True):
+    def compare(self, *extra, ok=False, allow=True, prefix="comparison"):
         error = self.run_tool("compare_marker_status_sets", "--input", "a=a.marker_status.tsv",
-                              "--input", "b=b.marker_status.tsv", "--out-prefix", "comparison",
+                              "--input", "b=b.marker_status.tsv", "--out-prefix", prefix,
                               "--key-mode", "id", "--crosswalk", self.table,
                               "--assembly", "a=hg38", "--assembly", "b=hs1",
                               *(["--allow-reverse-complement"] if allow else []), *extra, ok=ok)
         if not ok:
-            self.assertFalse(list(self.root.glob("comparison.*")))
+            self.assertFalse(list(self.root.glob(prefix + ".*")))
         return error
+
+    def stale_aa(self):
+        self.hs[2:] = [(11, "PAL", "A", "T", "T"), (12, "REV", "C", "T", "G")]
+
+    def test_matched_panel_corrects_retained_aa_and_reaudits_both_catalogues(self):
+        self.stale_aa()
+        self.hg[2] = (7, "REV", "G", "A", 'G;HG="O";ISOGG="O2"')
+        rows = self.build(panel=True)
+        self.assertEqual(rows["PAL"]["result"], "allele_mismatch")
+        self.assertEqual(rows["REV"]["allele_check"], "invalid_aa")
+        self.assertIn("AA=G", (self.root / "hs1.vcf").read_text())
+        audit = self.root / "matched.crosswalk.tsv"
+        verified, meta = crosswalk.read_crosswalk(audit, fingerprint(audit))
+        self.assertEqual(set(verified), {"PAL", "REV", "SWAP", "ALIAS"})
+        self.assertEqual(verified["PAL"]["hs1"][4], "A")
+        self.assertEqual(verified["REV"]["hs1"][4], "C")
+        self.assertEqual(verified["SWAP"]["hs1"][2:], ["G", "A", "A"])
+        self.assertEqual(meta["derivation"]["corrected_hs1_aa"], ["PAL", "REV"])
+        self.assertEqual(meta["derivation"]["original"], json.loads(crosswalk.companion(self.table).read_text()))
+        for b in crosswalk.BUILDS:
+            vcf = self.root / f"matched.{b}.vcf"
+            self.assertIn('HG="O";ISOGG="O2"', vcf.read_text())
+            self.assertEqual(fingerprint(vcf)["sha256"], meta["inputs"]["markers_" + b]["sha256"])
+        self.assertEqual(crosswalk.requested_ids(self.root / "matched.ids"), set(verified))
+
+    def test_no_correction_for_duplicate_missing_or_unrelated_aa_or_forward_conflict(self):
+        self.hs[0] = (3, "SWAP", "G", "A", "G")
+        self.hs[2] = (11, "PAL", "A", "T", "T;AA=T")
+        self.hs[3] = (12, "REV", "C", "T", "A")
+        self.hg += [(7, "MISSING", "G", "A", ".")]
+        self.hs += [(12, "MISSING", "C", "T", ".")]
+        self.build(panel=True)
+        self.assertEqual((self.root / "matched.ids").read_text(), "ALIAS\n")
+
+    def test_no_correction_without_reciprocity_or_matching_alleles(self):
+        self.stale_aa()
+        self.hs[2] = (11, "PAL", "A", "C", "T")
+        self.reverse.write_text(REVERSE.replace("10 - 0 4", "10 - 1 5"))
+        self.build(panel=True)
+        self.assertEqual((self.root / "matched.ids").read_text(), "ALIAS\nSWAP\n")
+        self.assertFalse(crosswalk.recoverable("allele_mismatch", "-", "contrast_mismatch",
+                                               ("chrY", "8", "T", "A", "T"), ("chrY", "11", "A", "C", "T")))
+
+    def test_only_corrections_can_form_a_panel(self):
+        self.stale_aa()
+        self.ids.write_text("REV\nPAL\n")
+        self.build(panel=True)
+        path = self.root / "matched.crosswalk.tsv"
+        verified, _ = crosswalk.read_crosswalk(path, fingerprint(path))
+        self.assertEqual(set(verified), {"REV", "PAL"})
+
+    def test_empty_matched_panel_fails_with_original_audit_intact(self):
+        self.ids.write_text("MISSING\n")
+        self.assertIn("no eligible", self.build(ok=False, panel=True))
+        self.assertTrue(crosswalk.companion(self.table).exists())
+        self.assertFalse(list(self.root.glob("matched.*")))
+
+    def test_panel_preflight_refuses_stale_indexes_and_output_aliases(self):
+        for suffix in ("hs1.vcf.csi", "hg38.vcf.tbi", "ids", "crosswalk.tsv.provenance.json"):
+            path = self.root / ("matched." + suffix)
+            path.write_text("keep")
+            self.assertIn("fresh", self.build(ok=False, panel=True))
+            self.assertEqual(path.read_text(), "keep")
+            self.assertFalse(self.table.exists())
+            path.unlink()
+        (self.root / "matched.hs1.vcf").symlink_to(self.forward)
+        self.assertIn("overwrite", self.build(ok=False, panel=True))
+
+    def test_panel_derivation_and_resolver_must_match(self):
+        self.stale_aa()
+        self.prepare_with_panel()
+        self.compare(ok=True)
+        self.resolve("hs1", "b")
+        self.assertIn("marker source", self.compare(prefix="stale"))
+        manifest = crosswalk.companion(self.table)
+        data = json.loads(manifest.read_text())
+        data["derivation"]["corrected_hs1_aa"] = ["PAL", "SWAP"]
+        manifest.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "corrections"):
+            crosswalk.read_crosswalk(self.table, fingerprint(self.table))
+
+    def prepare_with_panel(self):
+        self.build(panel=True)
+        self.table = self.root / "matched.crosswalk.tsv"
+        self.resolve("hg38", "a", matched=True)
+        self.resolve("hs1", "b", matched=True)
+
+    @unittest.skipUnless(all(shutil.which(x) for x in ("bgzip", "tabix", "samtools", "bcftools")),
+                         "requires bgzip, tabix, samtools and bcftools")
+    def test_driver_filters_before_auto_clade_and_ranking_and_checks_native_blocks(self):
+        from test_liftover_batch import FAKE_JAVA
+
+        # Identity backend. The requested but unmapped R marker would dominate
+        # auto-clade selection if the driver ranked the raw table.
+        fake = self.root / "picard"
+        fake.write_text(f"#!{sys.executable}\n" + FAKE_JAVA)
+        fake.chmod(0o755)
+        env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ["PATH"],
+                   TEST_CALLS=str(self.root / "calls"), TEST_SAMTOOLS=shutil.which("samtools"),
+                   TEST_MODE="success", YMARKERS_GFF3_OUT="unused.gff3", PICARD_JAVA_OPTS="")
+        env.pop("BIO_TOOLS_CFG", None)
+        (self.root / "unused.gff3").write_text(
+            "##gff-version 3\nchrY\ttest\tsnp\t2\t2\t.\t+\t.\tID=GFF;allele_anc=C;allele_der=G;yfull_node=G\n")
+        (self.root / "identity").write_text("chain 1 chrY 10 + 0 3 chrY 10 + 0 3 1\n3\n")
+        self.ids.write_text("KEEP\nALIAS\nLOW\nDROP\n")
+        header = HEADER.replace("#CHROM", "##contig=<ID=chrY,length=10>\n#CHROM")
+        markers = header.replace("#CHROM", '##INFO=<ID=AA,Number=1,Type=String,Description="AA">\n'
+                                 '##INFO=<ID=HG,Number=1,Type=String,Description="HG">\n#CHROM')
+        (self.root / "sites.vcf").write_text(markers + "\n"
+            "chrY\t2\tKEEP\tC\tG\t.\tPASS\tAA=C;HG=G\n"
+            "chrY\t2\tALIAS\tC\tG\t.\tPASS\tAA=C;HG=G\n"
+            "chrY\t3\tLOW\tG\tA\t.\tPASS\tAA=G;HG=G\n"
+            "chrY\t4\tDROP\tT\tC\t.\tPASS\tAA=T;HG=R1a2b3c4d5>R6>R7>R8>R9\n")
+        pysam.tabix_compress(str(self.root / "sites.vcf"), str(self.root / "sites.vcf.gz"))
+        header += "\tFORMAT\tSYNTHETIC\n"
+        (self.root / "sample.vcf").write_text(header +
+            "chrY\t2\t.\tC\tG\t.\tPASS\t.\tGT:DP:GQ\t1:10:30\n"
+            "chrY\t3\t.\tG\tA\t.\tPASS\t.\tGT:DP:GQ\t1:2:30\n"
+            "chrY\t4\t.\tT\tC\t.\tPASS\t.\tGT:DP:GQ\t1:10:30\n")
+        (self.root / "blocks.vcf").write_text(header +
+            "chrY\t1\t.\tA\t<NON_REF>\t.\tPASS\tEND=3\tGT:MIN_DP:GQ\t0:8:40\n")
+        cmd = ["sh", HERE / "run_y_dual_liftover_experiment.sh", "--backend", "picard-cli",
+               "--ref-hg38", "hg38.fa", "--ref-hs1", "hg38.fa", "--chain-hg38-to-hs1", "identity",
+               "--chain-hs1-to-hg38", "identity", "--sample-vcf-hs1", "sample.vcf",
+               "--sample-gvcf-hs1", "blocks.vcf", "--markers-hg38", "sites.vcf.gz",
+               "--min-gq", "20", "--min-dp", "3"]
+        for name, options in (("matched run", ["--verified-panel", "ids"]), ("raw", [])):
+            result = subprocess.run([*cmd, *options, "--out-dir", name], env=env, cwd=self.root,
+                                    capture_output=True, text=True, timeout=40)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.root / "matched run"
+        self.assertIn("R1a2b3c4d5", (self.root / "raw/top_paths.tsv").read_text())
+        self.assertTrue((self.root / "raw/hg38_gff3.paths.tsv").exists())
+        self.assertIn("unaudited", (self.root / "raw/summary.tsv").read_text())
+        self.assertFalse((out / "hg38_gff3.paths.tsv").exists())
+        self.assertIn("verified.crosswalk.tsv", (out / "summary.tsv").read_text())
+        self.assertNotIn("R1a", (out / "top_paths.tsv").read_text())
+        for b in crosswalk.BUILDS:
+            ranking = (out / (b + ".paths.tsv")).read_text()
+            self.assertIn("G-KEEP", ranking)
+            self.assertNotIn("DROP", ranking)
+        with (out / "verified-comparison.matrix.tsv").open() as handle:
+            rows = {r["ID"]: r for r in csv.DictReader(handle, delimiter="\t")}
+        self.assertEqual(set(rows), {"KEEP", "ALIAS", "LOW"})
+        for name in ("native", "lifted"):
+            self.assertEqual(rows["LOW"][name + ".status"], "filtered")
+        self.assertEqual(rows["KEEP"]["native_gvcf.status"], "ancestral")
+        self.assertEqual(rows["KEEP"]["native_gvcf.SOURCE"], "gvcf_block")
+        with (out / "verified-comparison.pairwise.tsv").open() as handle:
+            pair = next(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual((pair["callable_both"], pair["callable_unique_locus_pairs"]), ("2", "1"))
 
     def test_reciprocal_swaps_aliases_and_reverse_strand(self):
         rows = self.build()

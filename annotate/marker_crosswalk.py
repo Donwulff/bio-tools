@@ -19,6 +19,7 @@ from reference_utils import fasta_format, indexed_metadata, indexed_reference
 
 
 SCHEMA = "bio-tools.marker-crosswalk/v1"
+PANEL_SCHEMA = "bio-tools.matched-marker-panel/v1"
 BUILDS = ("hg38", "hs1")
 FIELDS = ("chrom", "pos", "ref", "alt", "aa")
 COLUMNS = ["id", "result", "strand", "allele_check", *(f"{b}_{f}" for b in BUILDS for f in FIELDS)]
@@ -94,7 +95,7 @@ def requested_ids(path):
     return ids
 
 
-def definitions(path, ids):
+def definitions(path, ids, labels=None):
     """Scan all records, independent of regional indexes. Never pick a duplicate ID."""
     rows = {}
 
@@ -110,6 +111,8 @@ def definitions(path, ids):
         aa = [v for v in fields[7].split(";") if v.split("=", 1)[0] == "AA"]
         ancestral = aa[0][3:] if len(aa) == 1 and aa[0].startswith("AA=") else "."
         rows[marker] = (chrom, str(int(pos)), ref, alt, ancestral)
+        if labels is not None:
+            labels[marker] = [v for v in fields[7].split(";") if v.startswith(("HG=", "ISOGG="))]
 
     scan_vcf(path, collect)
     return rows
@@ -167,6 +170,91 @@ def companion(path):
     return Path(str(path) + ".provenance.json")
 
 
+def recoverable(result, strand, alleles, source, target):
+    """Only the exact unchanged source AA on an otherwise reciprocal reverse SNP."""
+    return (result == "allele_mismatch" and strand == "-"
+            and alleles in ("invalid_aa", "ancestral_mismatch")
+            and source[4] in source[2:4] and target[4] == source[4])
+
+
+def audit(path, ids, panels, fetches, maps, *, collect=False):
+    counts = Counter()
+    keep, correct = set(), set()
+    with DigestWriter(path) as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+        writer.writerow(COLUMNS)
+        for marker in sorted(ids):
+            result, strand, alleles = assess(marker, panels, fetches, maps)
+            counts[result] += 1
+            left, right = (panels[b].get(marker) or ["."] * len(FIELDS) for b in BUILDS)
+            writer.writerow([marker, result, strand, alleles, *left, *right])
+            if collect:
+                if result == "verified":
+                    keep.add(marker)
+                elif recoverable(result, strand, alleles, left, right):
+                    correct.add(marker)
+                    keep.add(marker)
+    return {"table": out.description(), "counts": dict(counts)}, keep, correct
+
+
+def panel_files(prefix):
+    return {key: Path(f"{prefix}.{suffix}") for key, suffix in (
+        ("hg38", "hg38.vcf"), ("hs1", "hs1.vcf"), ("ids", "ids"), ("audit", "crosswalk.tsv"))}
+
+
+def write_catalogue(path, length, rows, labels):
+    """Sites only. Both branches use the same source labels for ranking."""
+    with DigestWriter(path) as out:
+        out.write("##fileformat=VCFv4.2\n")
+        out.write(f"##contig=<ID=chrY,length={length}>\n")
+        for tag in ("AA", "HG", "ISOGG"):
+            out.write(f'##INFO=<ID={tag},Number=1,Type=String,Description="Marker {tag}">\n')
+        out.write("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
+        for marker in sorted(rows, key=lambda m: (int(rows[m][1]), m)):
+            chrom, pos, ref, alt, aa = rows[marker]
+            info = ";".join(["AA=" + aa, *labels[marker]])
+            out.write("\t".join((chrom, pos, marker, ref, alt, ".", ".", info)) + "\n")
+    return out.description()
+
+
+def emit_panel(files, keep, correct, panels, labels, lengths, fetches, maps, original, before):
+    if not keep:
+        raise ValueError("no eligible markers for the matched panel; review the original audit")
+    files["ids"].parent.mkdir(parents=True, exist_ok=True)
+    with DigestWriter(files["ids"]) as out:
+        for marker in sorted(keep):
+            out.write(marker + "\n")
+    inputs = {**original["inputs"], "id_list": out.description()}
+    before[files["ids"]] = snapshot(files["ids"])
+    if requested_ids(files["ids"]) != keep:
+        raise ValueError("emitted panel IDs changed")
+    checked = {}
+    for build in BUILDS:
+        rows = {m: panels[build][m] for m in keep}
+        if build == "hs1":
+            for m in correct:
+                rows[m] = (*rows[m][:4], panels["hg38"][m][4].translate(COMPLEMENT))
+        path = files[build]
+        record = write_catalogue(path, lengths[build], rows, labels)
+        before[path] = snapshot(path)
+        # Re-read emitted bytes. The two maps cover every unchanged coordinate.
+        checked[build] = definitions(path, keep)
+        if checked[build] != rows or not same_bytes(record, fingerprint(path)):
+            raise ValueError(f"emitted {build} panel does not match intended definitions")
+        inputs["markers_" + build] = record
+    result, _, _ = audit(files["audit"], keep, checked, fetches, maps)
+    if result["counts"] != {"verified": len(keep)}:
+        raise ValueError("matched panel failed the second crosswalk audit")
+    derivation = {"schema": PANEL_SCHEMA, "original": original,
+                  "corrected_hs1_aa": sorted(correct), "label_source": "hg38"}
+    for path, state in before.items():
+        assert_unchanged(path, state)
+    write_json(companion(files["audit"]), {
+        "schema": SCHEMA, "inputs": inputs, "derivation": derivation, **result,
+    })
+    print(f"Matched panel: {len(keep)} verified, including {len(correct)} corrected hs1 AA")
+
+
 def build(args):
     refs = {b: checked_reference(getattr(args, "ref_" + b), args.allow_extended_ref) for b in BUILDS}
     chains = {"hg38": args.chain_hg38_to_hs1, "hs1": args.chain_hs1_to_hg38}
@@ -180,13 +268,20 @@ def build(args):
         if fasta_format(refs[b]) == "bgzf":
             inputs["gzi_" + b] = Path(str(refs[b]) + ".gzi")
     outputs = [args.out, companion(args.out)]
+    if args.panel_prefix:
+        files = panel_files(args.panel_prefix)
+        outputs.extend([*files.values(), companion(files["audit"])])
+        for b in BUILDS:
+            # The resolver auto-discovers regional indexes. Never use a stale one.
+            outputs.extend(Path(str(files[b]) + ext) for ext in (".tbi", ".csi"))
     protect_outputs(outputs, inputs.values())
     for path in outputs:
         if path.exists() or path.is_symlink():
             raise ValueError(f"use fresh crosswalk output paths: {path}")
     before = {p: snapshot(p) for p in inputs.values()}
     ids = requested_ids(args.id_list)
-    panels = {b: definitions(markers[b], ids) for b in BUILDS}
+    labels = {} if args.panel_prefix else None
+    panels = {b: definitions(markers[b], ids, labels if b == "hg38" else None) for b in BUILDS}
     lengths = {}
     for b in BUILDS:
         entries = indexed_metadata(refs[b])
@@ -197,39 +292,62 @@ def build(args):
     for b, other in (BUILDS, BUILDS[::-1]):
         positions = [int(row[1]) for row in panels[b].values() if row and row[0] == "chrY"]
         maps[b] = chain_hits(chains[b], positions, lengths[b], lengths[other])
-    counts = Counter()
     bindings = {k: fingerprint(p) for k, p in inputs.items()}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with (
         indexed_reference(refs["hg38"]) as hg38,
         indexed_reference(refs["hs1"]) as hs1,
-        DigestWriter(args.out) as out,
     ):
-        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
-        writer.writerow(COLUMNS)
         fetches = {"hg38": hg38, "hs1": hs1}
-        for marker in sorted(ids):
-            result, strand, alleles = assess(marker, panels, fetches, maps)
-            counts[result] += 1
-            values = [panels[b].get(marker) or ["."] * len(FIELDS) for b in BUILDS]
-            writer.writerow([marker, result, strand, alleles, *values[0], *values[1]])
-    for path, state in before.items():
-        assert_unchanged(path, state)
-    write_json(companion(args.out), {
-        "schema": SCHEMA, "inputs": bindings, "table": out.description(), "counts": dict(counts),
-    })
-    print(f"Verified {counts['verified']}/{len(ids)} requested IDs. Audit: {args.out}")
+        report, keep, correct = audit(args.out, ids, panels, fetches, maps, collect=bool(args.panel_prefix))
+        for path, state in before.items():
+            assert_unchanged(path, state)
+        original = {"schema": SCHEMA, "inputs": bindings, **report}
+        write_json(companion(args.out), original)
+        print(f"Verified {report['counts'].get('verified', 0)}/{len(ids)} requested IDs. Audit: {args.out}")
+        if args.panel_prefix:
+            emit_panel(files, keep, correct, panels, labels, lengths, fetches, maps, original, before)
 
 
-def read_crosswalk(path, table_record):
-    with companion(path).open(encoding="utf-8") as handle:
-        data = json.load(handle, object_pairs_hook=unique_object)
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA or not same_bytes(data.get("table"), table_record):
+def validate_bindings(data):
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA or not valid_fingerprint(data.get("table")):
         raise ValueError("invalid crosswalk schema or table binding")
     inputs = data.get("inputs")
     required = {"id_list"} | {prefix + b for b in BUILDS for prefix in ("markers_", "chain_from_", "ref_", "fai_")}
     if not isinstance(inputs, dict) or not required <= inputs.keys() or not all(map(valid_fingerprint, inputs.values())):
         raise ValueError("invalid crosswalk resource bindings")
+    counts = data.get("counts")
+    if not isinstance(counts, dict) or any(type(n) is not int or n < 0 for n in counts.values()):
+        raise ValueError("invalid crosswalk counts")
+
+
+def validate_derivation(data, verified):
+    derivation = data["derivation"]
+    if (not isinstance(derivation, dict) or derivation.get("schema") != PANEL_SCHEMA
+            or derivation.get("label_source") != "hg38"):
+        raise ValueError("invalid matched panel derivation")
+    original = derivation.get("original")
+    validate_bindings(original)
+    for key in original["inputs"].keys() | data["inputs"].keys():
+        if key not in ("id_list", "markers_hg38", "markers_hs1"):
+            if original["inputs"].get(key) != data["inputs"].get(key):
+                raise ValueError("matched panel changed reference or chain bindings")
+    corrected = derivation.get("corrected_hs1_aa")
+    if (not isinstance(corrected, list) or not all(isinstance(m, str) for m in corrected)
+            or corrected != sorted(set(corrected))
+            or any(m not in verified or verified[m]["strand"] != "-" for m in corrected)
+            or len(corrected) > original["counts"].get("allele_mismatch", 0)
+            or len(verified) != original["counts"].get("verified", 0) + len(corrected)
+            or data["counts"] != {"verified": len(verified)}):
+        raise ValueError("inconsistent matched panel corrections or counts")
+
+
+def read_crosswalk(path, table_record):
+    with companion(path).open(encoding="utf-8") as handle:
+        data = json.load(handle, object_pairs_hook=unique_object)
+    validate_bindings(data)
+    if not same_bytes(data["table"], table_record):
+        raise ValueError("invalid crosswalk table binding")
     verified, seen, counts = {}, set(), Counter()
     with path.open(encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle, delimiter="\t", strict=True)
@@ -247,9 +365,10 @@ def read_crosswalk(path, table_record):
                         or alleles != "match" or check_alleles(left, right, strand) != "match"):
                     raise ValueError(f"inconsistent verified crosswalk definition: {marker!r}")
                 verified[marker] = {"hg38": left, "hs1": right, "strand": strand}
-    if (data.get("counts") != dict(counts) or not verified
-            or any(type(n) is not int for n in data["counts"].values())):
+    if data["counts"] != dict(counts) or not verified:
         raise ValueError("crosswalk has inconsistent counts or no verified markers")
+    if "derivation" in data:
+        validate_derivation(data, verified)
     return verified, data
 
 
@@ -259,6 +378,8 @@ def check_dataset(name, build, resolver, rows, selected, verified, data):
     if (not isinstance(parser, dict) or parser.get("format") != "vcf" or
             not same_bytes(meta["marker_sources"][0], data["inputs"]["markers_" + build])):
         raise ValueError(f"{name}: resolver marker source does not match crosswalk for {build}")
+    if "derivation" in data and meta["panel"]["rows"] != len(verified):
+        raise ValueError(f"{name}: resolver row count differs from the matched panel")
     for marker in selected:
         row = rows.get((marker,))
         if row is None or row[:2] + row[3:6] != verified[marker][build]:
@@ -271,6 +392,8 @@ def main():
                  "chain-hg38-to-hs1", "chain-hs1-to-hg38", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--allow-extended-ref", action="store_true")
+    parser.add_argument("--panel-prefix", type=Path,
+                        help="also emit matched sites-only VCFs, correcting retained reverse-strand source AA, and re-audit")
     args = parser.parse_args()
     try:
         build(args)
