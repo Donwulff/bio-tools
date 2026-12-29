@@ -203,6 +203,38 @@ Ranks clade/path candidates from `*.marker_status.tsv` with tunable scoring:
   the ranking reads HG/ISOGG labels, the placement reads only marker names against the
   tree, so they can disagree. When they do, that is the result.
 
+#### Reading the clade report
+
+```sh
+python3 "$REPO_ROOT/annotate/y_path_rank.py" \
+  --input "$RUN/hs1_from_markers_lifted.marker_status.tsv" --auto-clade \
+  --out "$ANALYSIS_DIR/check.paths.tsv" --clade-report "$ANALYSIS_DIR/check.clades.tsv"
+```
+
+In automatic mode the optional report lists each A–T clade with callable evidence.
+`selected=1` identifies the winner. The ranker expands each label from its own
+top-level letter. Older automatic runs expanded only the configured prefix (usually G),
+so the fix can change both the winning clade and the available paths.
+
+| Columns | Counting rule |
+|---|---|
+| `callable_rows`, `callable_loci` | Derived or ancestral rows contributing to this clade, and distinct CHROM/POS pairs among them. Separate IDs at one position can add rows. A row with labels in several clades can count in each. |
+| `derived_votes`, `ancestral_votes` | Each distinct candidate on a row contributes once, including parent paths and any synthetic ID label. One marker can contribute several votes. |
+| `vote_score` | Sum of weighted votes. Ties favor more derived votes, then fewer ancestral votes, then the lexically greater clade. Scores display three decimals. |
+
+With an explicit prefix, the report lists that prefix even for an empty ranking.
+Vote fields are `.` because there is no automatic choice. Filtered and missing rows
+never vote, even if `--nocall-weight` changes the subsequent path scores.
+Distinct loci describe coordinates only. Alias rows still contribute separately to
+candidate scores and DP sums.
+
+The damage discount uses marker REF and the first ALT. Complementing both preserves
+the discount for a biallelic SNP. Swapping them can change the score even when the
+ancestral allele and call are unchanged. For a sensitivity check, repeat with fresh
+output names and `--deam-derived-weight 1 --normal-derived-weight 1`. See the
+[controlled examples](../RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
+and `python3 annotate/test_y_path_rank.py`. The default weights are unchanged.
+
 ### ytree.py
 Loader, validator and scorer for the local Y tree in `markers/tree_local.tsv` — the one
 machine-readable statement of which node sits above which. Marker lists and coordinate
@@ -386,6 +418,8 @@ For cross-assembly rankings, pass [`--verified-panel panel.ids`](LIFTOVER.md#ran
 This checks and selects both marker catalogues before resolution, automatic clade selection
 and ranking. It excludes GFF3 and keeps the original marker conversion and rejects.
 Without this option, `top_paths.tsv` still uses unaudited markers.
+See the [clade report](#reading-the-clade-report) and
+[per-branch summary fields](LIFTOVER.md#rank-a-matched-panel) before comparing rankings.
 
 The optional sample gVCF is queried on the native hs1 branch only, not lifted. GFF3 interpretation
 is an additional hg38 branch, so different panels can yield different evidence. Rerunning only one

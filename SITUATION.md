@@ -15,6 +15,7 @@ were not rerun or changed.
 | December 11 and 24 | [Source-record reject tracking](annotate/LIFTOVER.md#source-record-reject-evidence) in `a381359`, [Java and storage setup](SETUP.md) in `400576b`, batch index rebuild in `ffa4804` and [identity-chain test](RUNLOG.md#2026-12-24---real-backend-smoke-test-and-index-regression) in `c3e9a50`. These earlier checks did not settle cross-assembly identity. |
 | December 29 | [Reciprocal chrY SNP crosswalk and comparison](annotate/LIFTOVER.md#reciprocal-chry-marker-crosswalks) in `d5e8730`. The [public two-backend checks](RUNLOG.md#2026-12-29---reciprocal-marker-crosswalks) distinguish successful conversion from reciprocal coordinates and correctly oriented ancestral alleles. |
 | December 29 follow-up | [Matched rankings](annotate/LIFTOVER.md#rank-a-matched-panel) in `9223eb0`. Both backends selected 2,709 of 2,806 public IDs after 39 AA corrections. See the [run ledger](RUNLOG.md#2026-12-29---matched-marker-panels-and-rankings) for exclusions, synthetic controls and reproduction steps. |
+| December 29 ranking review | Automatic selection now expands every clade from its own root. [Per-branch reports](annotate/README.md#reading-the-clade-report) distinguish candidate votes, callable rows and loci. See the [sensitivity results](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting) and [frozen backend versions](SETUP.md#frozen-comparison-baseline). |
 
 Use **`--verified-panel panel.ids`** for cross-assembly rankings. It selects and rechecks
 the catalogues before resolving calls and choosing a clade. Default runs still rank
@@ -23,12 +24,13 @@ conversion and rejects alongside both audits.
 
 ### Next work in order
 
-1. **Check ranking sensitivity before changing scores.** Hold the biological calls fixed
-   across a REF/ALT swap, strand reversal and duplicate aliases. Compare per-marker
-   contributions, unique loci, candidate labels and top paths. The damage heuristic uses
-   REF to ALT. Check whether automatic clade selection outside G expands the same label
-   hierarchy as an explicit prefix. Report each selected clade separately from the
-   configured prefix in the summary. Keep any scoring proposal separate from the fixtures.
+1. **Evaluate scoring alternatives separately.** The hierarchy and summary bugs are fixed.
+   Use each branch's `selected_clade` and `*.clades.tsv`. Swapping REF/ALT can still
+   change a winner. Aliases and deeper labels can add votes at one coordinate. Compare
+   the existing model against equal derived weights and one contribution per locus per
+   clade. Define how to handle conflicting aliases first. Hold calls fixed and report
+   changes in scores, ties and rankings separately. Require independent validation
+   before changing weight defaults or interpreting placement accuracy.
 2. **Extend independent controls.** All 156 sites shared with Yleaf were forward-strand.
    Find independently oriented reverse SNPs, including A/T or C/G, and test missing and
    conflicting calls. Record excluded sites and callable denominators. The synthetic
@@ -258,7 +260,7 @@ rule after its outcome is known.
 | Liftover tooling | Reference checks, shared discovery/config/backend, standalone process supervision and ordinary-VCF batch preflight/staged publication implemented; tool/resource provenance and other drivers' publication safety remain open, as does gVCF block conversion |
 | Marker comparator | Reciprocal chrY VCF SNP crosswalks implemented alongside callable/expected reports, AD, panel hashes and source rejects. Matched catalogues recover eligible retained AA after a second audit. Independent reverse-strand controls remain open |
 | Marker resolution/quality | Native-reference block lookup, all-state thresholds, source/emitted-panel hashes and status bindings implemented with synthetic tests; matched-panel sample QC and broader allele validation remain pending |
-| Ranking output | Matched mode filters before clade selection. Audit swap, alias and prefix effects on heuristic scores before considering weight changes |
+| Ranking output | Matched mode filters before clade selection. Prefix expansion and branch reporting fixed. Swap, alias and label-depth sensitivity measured. Weight and aggregation choices remain open |
 | Novel scan and external callers | `y_novel_scan.py` is still absent; [Yleaf and pathPhynder synthetic controls](RUNLOG.md#external-caller-controls) passed. Real-data placement and installation from scratch remain untested here |
 | Broader analyses | Exomiser/PharmCAT, phenotype review and multi-platform modern integration were discussed, not completed in this record |
 

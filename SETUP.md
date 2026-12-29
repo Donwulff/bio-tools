@@ -20,10 +20,9 @@ explain how the annotation liftover tools obtain Picard or GATK.
 
 ## Provision one annotation backend
 
-Choose one backend and pin it for reproducibility. The historical versions
-below are the versions visible in the current mapping scripts and session
-exports; they are not a claim that they are the newest releases or that every
-annotation workflow requires them.
+Choose one backend and pin it for reproducibility. The versions below also
+serve as the [frozen comparison baseline](#frozen-comparison-baseline).
+Other annotation workflows can select their own versions.
 
 ### Direct Picard jar
 
@@ -48,9 +47,8 @@ LIFTOVER_BACKEND=picard-jar
 
 Java must be on `PATH` and must be a version supported by the selected Picard
 release. The old mapping-script comment saying Java 1.8+ is not a universal
-version pin. The session used Picard 2.27.1 with OpenJDK 21; record the actual
-`java -version` and jar hash alongside a run rather than assuming compatibility
-from the old comment.
+version pin. An earlier session used Picard 2.27.1 with OpenJDK 21. Record the
+actual `java -version` and jar hash alongside each run.
 
 A selection-only check is available, but it does not perform a conversion:
 
@@ -85,6 +83,39 @@ Picard wrapper. A missing or failing backend does not trigger a download or a
 fallback. The repository jar search is limited to `mapping/tst/picard.jar`,
 `util/bin/picard.jar`, and `mapping/picard.jar`; an external `PICARD_JAR` is
 usually clearer when files have been moved to a mirror.
+
+### Frozen comparison baseline
+
+For the [ranking regression](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
+keep **standalone Picard 2.27.1** and **GATK 4.6.2.0** fixed. The latter reports
+embedded Picard 3.4.0 and HTSJDK 4.2.0. Both used OpenJDK
+`25.0.5.1+2-1-26.04.1-Ubuntu` for this check. These are observed versions for
+reproduction. Newer releases include [Picard 3.5.0](https://github.com/broadinstitute/picard/releases/tag/3.5.0)
+and [GATK 4.7.0.0](https://github.com/broadinstitute/gatk/releases/tag/4.7.0.0).
+Test upgrades separately so converter changes can be distinguished from ranker changes.
+
+For a two-backend rerun, use the directory layout above and absolute paths.
+Run the following in a fresh shell with `REPO_ROOT` and `TOOL_DIR` set.
+
+```sh
+set -eu
+(cd "$TOOL_DIR" && sha256sum --check "$REPO_ROOT/annotate/liftover-baseline.sha256")
+export PICARD_JAR="$TOOL_DIR/picard.jar"
+export PATH="$TOOL_DIR/gatk-4.6.2.0:$PATH"
+export GATK_LOCAL_JAR="$TOOL_DIR/gatk-4.6.2.0/gatk-package-4.6.2.0-local.jar"
+java -version
+# This Picard release exits 1 after printing its version. Check the exact line.
+version=$(java -jar "$PICARD_JAR" LiftoverVcf --version 2>&1) || [ "$?" -eq 1 ]
+printf '%s\n' "$version" | grep -Fx 'Version:2.27.1'
+gatk LiftoverVcf --version
+```
+
+Check the version output and preserve it with the logs. Run once with
+`--backend picard-jar --picard-jar "$PICARD_JAR"` and once with `--backend gatk`,
+using fresh output directories. Check the GATK launch log for the local jar actually
+used. The [checksum list](annotate/liftover-baseline.sha256) covers the observed jars
+and launcher. It does not cover the JVM, OS, reference data or local configuration.
+The driver does not enforce this baseline for general use.
 
 ## Keep final outputs off scratch filesystems
 

@@ -2300,3 +2300,71 @@ derived calls. Both placements returned tip A (node 1) with 35 supporting marker
 and zero conflicts. These designed controls check allele handling and software
 interfaces. They cannot establish real-sample accuracy or validate ranking weights.
 No private samples or Iceman analyses were run.
+
+## 2026-12-29 - Ranking sensitivity and reporting
+
+Checked `403e3b7` against `bd272f7` using public marker definitions and synthetic
+calls. Automatic selection previously expanded parent paths only under the
+ranker's configured prefix (G by default). For R1a2-M1 and R1a3, the old automatic
+winner among paths was R1a3 at 0.500. Explicit R ranked their shared R1a at 1.000.
+The same discrepancy occurred for I. Expanding each label from its own top-level
+letter restored parity in these fixtures. This can change the winning clade because
+each distinct candidate on a row still contributes a vote. Weights are unchanged.
+
+Run `python3 annotate/test_y_path_rank.py` for the controlled comparisons.
+
+| Perturbation with fixed marker state | Observed effect |
+|---|---|
+| Complement C>T to G>A or T>C to A>G | Identical candidate rows in both strand pairs |
+| Swap C>T to T>C with ancestral C and derived T | Per-candidate score rose from 0.500 to 1.000. Against an unchanged R marker, the winner switched from R to G. Equal derived weights removed that switch. |
+| Swap an ancestral call or a derived transversion | Scores unchanged in the fixtures |
+| Repeat G2 in HG and ISOGG | One contribution per distinct candidate on the row |
+| Add another ID at that G2 coordinate | G2 score rose from 0.500 to 1.000 and derived DP sum from 10 to 20, still one locus |
+| Give R1a and G1a equal evidence | Both expanded equally and R won the existing lexical tie-break |
+
+### Matched panel rerun
+
+Repeated the [fixed public panel](#fixed-public-panel) and [six-call test](#synthetic-dual-driver-checks)
+in fresh directories with the [frozen baseline](SETUP.md#frozen-comparison-baseline).
+Verified the installed standalone Picard 2.27.1 jar, GATK 4.6.2.0 launcher and local
+jar against the recorded checksums. GATK reported embedded Picard 3.4.0. No newer
+converter was tested. The comparison holds conversion inputs and tools fixed.
+
+Both backends reproduced the prior audits, selected IDs, comparison matrix,
+individual path tables and top paths byte for byte. The new summaries and clade
+reports also matched between backends. Both ranked branches recorded
+`selected_clade=G` separately from `configured_clade_prefix=R`. Each reported
+2,709 total markers, three derived, two filtered and 2,704 no-calls.
+The synthetic driver regression also checks independent GFF3 selection and a
+manual prefix with no candidates.
+
+| Marker | Clade | Callable loci | Derived votes | hs1 score | Lifted hg38 score |
+|---|---|---:|---:|---:|---:|
+| PF3147 | G | 1 | 6 | 3.000 | 3.000 |
+| C123454 | R | 1 | 4 | 2.000 | 2.000 |
+| MF653669 | O | 1 | 2 | 1.000 | 2.000 |
+
+The same derived allele at MF653669 received different weights because hs1 used
+C>T and hg38 T>C. Among the 2,709 verified definitions, six swapped REF/ALT
+after accounting for strand. Three would change the default discount if called
+derived (MF653669, MF653757 and TY254873). Only MF653669 was called in this
+fixture. The 39 reverse complements preserved the discount.
+
+### Broader automatic ranking check
+
+Reused the resolver tables from the [156-site external control](#external-caller-controls)
+on the full matched panel. Exactly 156 rows were callable in each. For each build
+run the [clade report example](annotate/README.md#reading-the-clade-report) on that
+table, then repeat with `--clade-prefix E` in place of `--auto-clade` and fresh
+output names. The old automatic ranker chose B on both builds. The corrected
+ranker chose E on both, with 53 derived and 21 ancestral votes across 18 callable
+E loci. E1b ranked first. All four new path tables matched byte for byte
+(SHA-256 `681c7e45a1b0b36fd5a778874a47135ef9e7eb61b9c30d0e89df2c2ab74e206e`).
+Alternating synthetic calls across many clades supplies no expected biological
+placement. This demonstrates sensitivity to expansion and agreement with explicit
+ranking. It cannot establish which scoring rule is more accurate.
+
+`sh annotate/run_tests.sh` passed 355 unit tests and 40 tree checks. ShellCheck
+passed for the dual driver and suite runner with SC1091 excluded. The setup
+checksum/version commands and standalone report example ran successfully.
+No private samples, research outcomes or tree definitions were changed.

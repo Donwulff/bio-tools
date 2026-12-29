@@ -31,7 +31,7 @@ See also `TODO.md` for pending improvements to build scripts.
 
 ## Testing Guidelines
 - There is no repository-wide test runner. `sh annotate/run_tests.sh` runs the focused annotation
-  suites (synthetic comparator/provenance/crosswalk/reject/allele-depth/reference/resource/backend/supervisor/batch/resolver tests and the local-tree checks).
+  suites (synthetic comparator/provenance/crosswalk/reject/allele-depth/reference/resource/backend/supervisor/batch/resolver/ranker tests and the local-tree checks).
 - Validate changes by running the affected script on representative data and checking outputs with domain tools (e.g., `samtools`, `bcftools`).
 - Use `results/` PDFs as qualitative comparisons where relevant.
 - Synthetic marker regressions: `python3 annotate/test_y_haplo_from_markers.py`; local-tree checks:
@@ -141,6 +141,9 @@ In addition to this file:
   from the original input header: regional tools may silently deduplicate/repair malformed metadata.
 - VCF label rankings are heuristic. For the Iceman verdict use committed read-level evidence and
   `markers/tree_local.tsv`; a derived SNP is not by itself a separate downstream node.
+  Keep automatic label expansion symmetric across clades. Read each branch's `selected_clade`
+  separately from `configured_clade_prefix`. Candidate votes, callable rows and distinct loci
+  have different denominators. For the two-backend regression use the frozen checks in SETUP.md.
 - Preserve dated corrections and preregistered outcomes. Record PR-only work as pending integration;
   do not silently turn metadata research, no-power outcomes or planned tests into completed results.
 

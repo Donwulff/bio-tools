@@ -147,6 +147,7 @@ is limited to repository `mapping/tst/picard.jar`, `util/bin/picard.jar`, `mappi
 is no home-directory scan or automatic installation. A missing tool, rejected JVM value or failed
 execution does not trigger another backend. Installing GATK can change `auto` selection when no jar
 was explicitly supplied; select a mode and record its version for reproduction.
+For the matched-panel regression use the [frozen versions and checksum check](../SETUP.md#frozen-comparison-baseline).
 
 The batch/dual-Y drivers select once and reuse a pinned backend description for dictionary creation
 and liftover. The batch records it in `manifest.json` and uses the existing log/process-group handling.
@@ -429,11 +430,17 @@ skips auto-discovered GFF3 and rejects explicit `--markers-gff3-hg38`.
 | `verified.ids`, `verified.hg38.vcf`, `verified.hs1.vcf` | Coordinate-sorted sites-only VCFs for the same selected IDs. Both use the hg38 HG/ISOGG labels. Sample columns, filters and other annotations are omitted. |
 | `verified.crosswalk.tsv` and its JSON companion | Second audit on the emitted definitions. Its `derivation` record contains the original audit metadata and hashes, label source and exact list of corrected hs1 IDs. |
 | `verified-comparison.*` | Resolver bindings and selected definitions checked on both assemblies before ranking. Verified reverse complements are explicitly allowed. |
+| `hs1.clades.tsv`, `hg38.clades.tsv` | [Clade selection, candidate votes, callable rows and loci](README.md#reading-the-clade-report) for each branch. An unaudited run with GFF3 also writes `hg38_gff3.clades.tsv`. |
 | `hs1.paths.tsv`, `hg38.paths.tsv`, `top_paths.tsv`, `summary.tsv` | Ordinary-VCF rankings and counts use the selected panel. Check `ranking_panel` in the summary. Default runs say `unaudited`. Older summaries have no such field. |
 
-When `auto_clade=1`, the summary's `clade_prefix` is the configured manual prefix.
-Capture the driver's standard output and check each ranker's `Auto clade selected`
-message for the actual choice. The two branches choose independently.
+In `summary.tsv`, read **`selected_clade` for each ranked branch**. Automatic
+branches choose independently. In manual mode this is the requested prefix, even
+when no paths match. The global configuration field is now `configured_clade_prefix`.
+Older summaries called it `clade_prefix` and omitted the actual choices. For those
+runs check each ranker's `Auto clade selected` log line. The automatic hierarchy
+fix can change historical results when rerunning. Preserve the earlier outputs.
+Summary counts cover the entire resolver panel, including unlabelled rows. Filtered
+rows are separate from no-calls here. Only callable, labelled evidence votes.
 
 **Correction rule.** Besides already verified SNPs, retain a reverse-strand SNP only if
 the sole failure is ancestral orientation, both references match, both chain projections
