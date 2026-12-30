@@ -45,3 +45,29 @@ registrations and historical outcomes. Investigate contradictions before
 proposing any change.
 
 **Status.** REGISTERED 2026-12-30.
+
+## E1 · Template and transition checks, 2026-12-30
+
+**Prior state.** The main comparison found three passing derived C→T
+reads at Z6134 in I5118, one in each Ötzi extract, and two or more
+ancestral in Aesch12, Aesch21, Aesch22, SNPRA62 and I14678. I have seen
+the earlier I5118 damage summary and the Aesch7 L166/L167 counts, and
+the shared templates at those two positions in Ötzi. I have not examined
+the Z6134 read ends or Aesch7 template identity.
+
+**Prediction.** I expect at least two distinct I5118 Z6134 templates
+with the T more than two bases from either end. Terminal-only support
+would weaken its interpretation. Aesch7 may show both observations on
+one fragment, which would place the discrepancy within one sequence.
+
+**No power.** Fewer than two such interior I5118 templates, incomplete
+end information, or failure to reproduce the pileups leaves the damage
+question open. Ambiguous fragment identity leaves linkage open.
+
+**Decision.** Report all passing Z6134 bases, orientations, qualities,
+distances and library damage context for I5118 and Ötzi. Compare Aesch7
+template names, coordinates and qualities at both sites. Interpret
+alongside the original calls without changing them, promoting Z6134 to
+a local defining marker or inferring a new branch from Aesch7.
+
+**Status.** REGISTERED 2026-12-30.
