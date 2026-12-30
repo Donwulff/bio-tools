@@ -3293,3 +3293,127 @@ python3 "$tool" --yleaf-data "$YLEAF_DATA" --markers "$YB_HG38" review \
   --pedigree "$NATIVE/ped" --poznik "$NATIVE/poz.zip" --phase3 "$PHASE3" \
   --to37 "$TO37" --to38 "$TO38" --hg38 "$NATIVE/hg38.vcf.gz" --hs1 "$NATIVE/hs1.vcf.gz"
 ```
+
+## 2026-12-30 - Terminal assignments and marker specificity
+
+This retrospective check keeps the [native protocol](annotate/native_y_protocol.txt),
+308 families, 270 mapped endpoints, both original masks and all scoring rules fixed.
+The [version ledger](VERSIONS.md) distinguishes the two FTDNA snapshots and
+the separate YBrowse refresh. None of these comparisons is a fresh validation cohort.
+
+### Review of the 38 missing endpoints
+
+There are **18 distinct published terminal names** behind the 38 placements.
+The ambiguity concerns reference labels, independently of any winning path.
+The [original mapping](annotate/replay_placements.py) unions literal alias
+positions from four sources but takes candidate nodes only from the frozen
+Yleaf default table. Each affected placement stays in first-letter results only.
+
+| Literal lookup | Names | Placements | Finding |
+|---|---:|---:|---|
+| One position, multiple nodes | 12 | 22 | S201, M120, F2642, L485, L294, CTS10066, M356, Z2123, F1008, M2283, L133, M179. A shared spelling and position do not identify a branch. |
+| Multiple positions | 2 | 4 | S211 matches hg38 14,675,659 A→G and 12,774,201 G→A. M370 matches 2,888,598 G→A and 3,020,557 C→G. Keep both positions for masking. |
+| Position without literal default node | 2 | 8 | Page23 has a case variant PAGE23 and alias PAGES00023 at 13,887,364 G→A, both at O-PAGE23 in the default table. The public FTDNA tree assigns that change under O and R. L1307 at 21,334,510 A→G maps to L-M357 in FTDNA but lacks a default row at that coordinate. |
+| No literal position | 2 | 4 | JST006841 resembles IMS-JST006841 at 6,868,113 C→T, which maps under D and E. The numeric 2611 needs historical context to restore its prefix. |
+
+The [2013 ISOGG index](https://isogg.org/tree/2013/ISOGG_YDNA_SNP_Index13.html)
+links the published O3a1c context to 002611 / IMS-JST002611, rs2075181.
+The [2015 index](https://isogg.org/tree/2015/ISOGG_YDNA_SNP_Index15.html)
+links IMS-JST006841 to Page3 and lists M370 under H. Forward and
+reverse chain checks connect GRCh37 7,546,726, 6,736,154 and 2,888,598
+to hg38 7,678,685 G→A, 6,868,113 C→T and 3,020,557 C→G respectively.
+In particular, the second M370 hit at hg38 2,888,598 reuses the GRCh37
+number with different alleles. Do not merge it into the H definition.
+
+Of the 22 one-position multi-node cases, 19 have one candidate matching
+the published first letter. S201 and L294 still have multiple candidates
+within that letter. These are translation leads only. A possible historical
+name translation and a branch-specific genotype are different questions.
+Test Page23 and 2611 as a separate nomenclature crosswalk first. Check
+new coordinates for leakage before recomputing either mask.
+Never choose a candidate with the observed winner or silently give a
+nonliteral alias a place in the frozen 270.
+
+### How often one site decides the endpoint
+
+Compare the oriented hg38 change across all aliases and require two nodes
+with neither ancestral to the other. Follow all parent edges. The bundled
+table flags 3,645 of 88,238 panel loci. The public FTDNA tree flags 4,100
+using positive positions only. On the strict mask 2,946 flags overlap,
+32 occur only in the bundle and 431 only in the public tree. The latter
+still places Y88547 on both sides of the [DF27 split](#2026-12-30---divergent-branch-review).
+
+Each row below applies separately to hg38 and hs1. Use the original native
+calls on each build. Single omissions remove one flagged callable locus at
+a time and count original winners that change at least once. The last three
+columns remove **all** flagged sites together. Upstream and unchanged refer
+to the original winner. Unresolved pairs count separately.
+
+| FTDNA source and mask | Flagged | Single changes | Same endpoint | Upstream | Still tied |
+|---|---:|---:|---:|---:|---:|
+| Yleaf bundle, terminal | 3,645 | 7 / 308 | 300 | 8 | 0 |
+| Public 8704, terminal | 4,099 | 8 / 308 | 299 | 9 | 0 |
+| Yleaf bundle, strict | 2,978 | 11 / 306 | 294 | 12 | 2 |
+| Public 8704, strict | 3,377 | 11 / 306 | 294 | 12 | 2 |
+
+In each row, all decisive single omissions removed a sole derived vote at
+the endpoint. One terminal-mask winner and five strict winners had just one
+flagged derived site beyond the mapped published path. That narrower count
+requires a mapped comparison and excludes evidence shared with the published
+path. Ancestral votes on potential competitors were also tested. No single
+ancestral omission changed a winner. No simultaneous removal gained or lost
+a resolved call or switched to a sibling.
+
+A separate comparison against the published nodes divided the 12 strict
+retreats into four without a mapping, three still below the published node,
+four moving from below it to above it and the divergent case moving above
+it. Thus blanket exclusion sacrifices useful depth as well as preventing
+the misleading winner. Flag dependence on ambiguous evidence for review.
+Keep the original scores, divergence and two ties.
+
+To reproduce, use the [native comparison arguments](#reproduce-the-native-comparison)
+with `annotate/review_y_specificity.py`, omitting `--ref-hg38` and `--ref-hs1`.
+Repeat with both options below for the public tree. The public snapshot
+only defines the exclusion set. It cannot change the voting tree or expected
+paths. The name-level alias review and retreat breakdown are follow-ups.
+
+```sh
+--ftdna-json "$SNAPSHOT/ftdna-8704.json" \
+--ftdna-sha256 4e9904c75820cc755ae929346c4599cedc03fcaa184af50ed052b84711c091f0
+```
+
+### Y12567 and competing X sequence
+
+The [one discordant joint genotype](#follow-up-on-discrepancies) is separate
+from the DF27 divergence. The released haploid calls are opposite with
+single-allele AD and GQ 99. A direct GRCh38 pileup contains **both C and T**
+on both read orientations. AD is a caller annotation and cannot substitute
+for a raw pileup. The original winners are insensitive to this marker.
+
+* Identify the single differing pair among joint calls in the native replay.
+  Check the [NYGC sequence index](https://1000genomes.s3.amazonaws.com/1000G_2504_high_coverage/1000G_2504_high_coverage.sequence.index),
+  sample read groups and chrY length and M5. Query the original indexed
+  whole-genome CRAM at chrY 3,849,782, excluding flags 0xF04 and requiring
+  MAPQ and base quality ≥ 30. Collapse overlapping mates. The 32 distinct
+  templates all had both primary mates within the ±3 kb query.
+* Restore the original orientations and qualities from the CRAM. Run
+  `bwa mem -p` (0.7.19-r1273) on the same interleaved pairs against each
+  [complete reference](VERSIONS.md#references-and-callsets). Repeat with
+  `-I 410,81,763,63` on both builds, using the rounded GRCh38 pairing
+  estimates because automatic estimation on hs1 lacked enough unique
+  pairs. Track the original base by query offset, accounting for strand.
+* Both runs reproduce the same split. All 32 target bases return to the
+  hg38 Y coordinate. On hs1 every C-bearing read goes to chrX 88,723,400
+  and every T-bearing read to chrY 3,526,975. With fixed pairing, all
+  target reads form proper pairs at MAPQ ≥ 57. Automatic pairing on hs1
+  gave lower confidence and no proper pairs. The hs1 X and Y reference
+  windows differ at only two bases in 103. The hs1→hg38 chain also maps
+  that X base to the same hg38 Y coordinate. The reciprocal Y and exact
+  chrY-flank checks cannot detect this competition by themselves.
+
+This supports reference-dependent X/Y read placement as a plausible
+explanation. The [T2T release](https://github.com/marbl/CHM13) provided the
+VCF for the comparison. I could not verify an original matching hs1
+alignment. These pairs were selected on GRCh38, so this check cannot
+recover all native hs1 reads, reproduce the genotyper or establish a
+definitive allele. Keep individual alignments and genotypes external.

@@ -13,8 +13,8 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
 5. `util/build_env.sh`: Node build should pin a supported Python (`PYTHON=/usr/bin/python3.11` or `--python=...`) to avoid Python 3.13 configure failures.
 6. Liftover: shared reference/index/dictionary validation, safe reference staging, reference discovery,
    local configuration loading and GATK/Picard backend selection/argument building are implemented
-   with synthetic tests. Remaining: complete tool/resource provenance and a repository-wide resource
-   registry for unrelated workflows. Batch preflight, content-based confidence-record rejection,
+   with synthetic tests. The [version ledger](VERSIONS.md) covers the Y workflow.
+   Extend tool and resource provenance to unrelated workflows. Batch preflight, content-based confidence-record rejection,
    staged validation and atomic directory publication are implemented with synthetic lifecycle tests.
    These publication guarantees do not yet cover other experiment drivers. Standalone reference/
    dual-Y drivers now share process supervision, with PID-targeted INT/TERM/HUP forwarding and
@@ -52,7 +52,8 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
     [single-site and held-out checks](RUNLOG.md#2026-12-30---single-marker-review-and-external-placements)
     cover sensitivity and nine external families. The [native replay](RUNLOG.md#reproduce-the-native-comparison)
     adds 308 families. The [Y88547 review](RUNLOG.md#2026-12-30---divergent-branch-review)
-    found an ambiguous branch assignment. Follow the [marker specificity plan](SITUATION.md#next-work-in-order)
+    found an ambiguous branch assignment. The [specificity replay](RUNLOG.md#how-often-one-site-decides-the-endpoint)
+    measured the depth cost. Follow the [alias and X/Y checks](SITUATION.md#next-work-in-order)
     and preserve the [frozen baseline](SETUP.md#frozen-comparison-baseline).
     Extend comparator freshness and schema checks to other drivers. Separate descriptive
     label/marker scores from topology-based placement. Do not present DP sums as supporting-molecule

@@ -92,7 +92,9 @@ embedded Picard 3.4.0 and HTSJDK 4.2.0. Both used OpenJDK
 `25.0.5.1+2-1-26.04.1-Ubuntu` for this check. These are observed versions for
 reproduction. Newer releases include [Picard 3.5.0](https://github.com/broadinstitute/picard/releases/tag/3.5.0)
 and [GATK 4.7.0.0](https://github.com/broadinstitute/gatk/releases/tag/4.7.0.0).
-Test upgrades separately so converter changes can be distinguished from ranker changes.
+The [December upgrade comparison](VERSIONS.md#liftover-engines) tested both
+newer releases separately. Keep the original pair for reproducing historical
+results. Use the newer pair for exploratory work with its own checksums.
 
 For a two-backend rerun, use the directory layout above and absolute paths.
 Run the following in a fresh shell with `REPO_ROOT` and `TOOL_DIR` set.

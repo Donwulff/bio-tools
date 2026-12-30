@@ -11,9 +11,8 @@
 #   parent      parent node, or "-" for the local root
 #   status      published   -- the published tree (YFull/FTDNA/ISOGG) carries this
 #                              node and the read data here does not contradict it
-#               provisional -- placed by read-level evidence in this repository; no
-#                              published tree carries it, and none will get it from
-#                              modern testers (see "why" below)
+#               provisional -- local read-based hypothesis with the limits in evidence.
+#                              External catalogues may group the same sites differently.
 #               putative    -- hypothesis only: not pre-registered, or registered
 #                              and not yet tested. Never decisive.
 #               refuted     -- the placement does not hold. Kept because the label
@@ -30,11 +29,11 @@
 #
 # A marker name appears at most once in the whole file.
 #
-# Why two of these nodes are not in any published tree: an equivalence block can
-# only be split by a sample that sits on the intermediate branch, and for this
-# part of G2a those branches survive only in ancient individuals. FTDNA and YFull
-# build from modern testers, so they cannot recover G-Z6219 or G-Z6499 no matter
-# how many customers they sequence. This is a structural limit, not an oversight.
+# 2026-12-30: FTDNA 8704 groups Z6219 and FGC5671 upstream of L166 at
+# G-Z6209 and groups Z6499 with Z6494 downstream. The earlier comment
+# overstated what published trees could resolve. These local node names,
+# roles and statuses preserve the original analysis. See the comparison
+# in iceman-y/research/2026-12-30-tree-review.md.
 #
 # The backbone (G-P287 .. G-PF3239) is the published path in
 # markers/backbone_control.txt. It is here so a run can show where a sample leaves

@@ -7,6 +7,12 @@ metadata-only candidate research does not change its placements.
 **Read-level evidence places the Iceman at `G-L166` under this project's local tree. `Z6208` is
 derived, but is not treated as a separately resolved downstream node.**
 
+**December 30, 2026 update.** The [FTDNA comparison](research/2026-12-30-tree-review.md)
+places Z6219 and FGC5671 together at G-Z6209 above L166. It groups Z6499
+with the Z6494 exclusion markers below L166. The ladder here retains the
+project's original read-based hypotheses. Catalogue agreement adds no
+independent individuals.
+
 Nature Communications 2025 (`s41467-025-61601-8`) reports `G2a2a1a2a1a1b (G-Z6208*)`. `Z6208` is a
 real SNP and the Iceman is genuinely derived at it (DP 9). The catalogue/tree annotations inspected
 for this analysis group it *inside* the `L166` block (`yfull_node=G-L166`), and the inspected ISOGG
@@ -48,12 +54,13 @@ only on a node's `defining` markers, and a `refuted` node can never appear on a 
 ## Who the closest paternal relatives are
 
 **`I5118` — Mezőcsát-Hörcsögös, Hungary, 3300–3000 BCE.** Near-contemporary with the Iceman.
-Derived at two distinct transversion loci in the `L166` block (`L166` and `FGC5696`),
+Derived at two distinct transversion loci in the local `L166` block (`L166` and `FGC5696`),
 **one read each**, no conflicting read —
 a `DERIVED_1read_transversion` call under rules fixed before the data existed. Backbone `P15`,
 `PF3147`, `L91`, `PF3239`, `Z6043` all derived with no ancestral read. The call is a single molecule
 per site and is reported as exactly that. In the local scorer, `L166` is defining and `FGC5696`
-is an equivalent block marker. The tool also returns a thinner `L166` placement for `Aesch7`,
+is an equivalent block marker. FTDNA 8704 assigns FGC5696 to the parent,
+leaving one read specific to L166 in that comparison. The tool also returns a thinner `L166` placement for `Aesch7`,
 with a weak ancestral observation; its caveat is described below. Thus `I5118` is not literally the
 only other tool-returned `L166` placement.
 
@@ -122,7 +129,8 @@ publications are not immune.
 
 ## Reproducing this
 
-Everything above regenerates from committed tables. Run from the repository root:
+The local placements regenerate from committed tables. The [version ledger](../VERSIONS.md)
+records the external tree comparison. Run from the repository root
 
 ```bash
 python3 annotate/test_ytree.py                      # 40 checks on the tree file and scorer

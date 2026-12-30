@@ -309,6 +309,20 @@ single-node markers separately from the rankings. An allele can be correctly
 oriented across assemblies yet occur on multiple branches. Keep these
 retrospective diagnostics external and the original panel unchanged.
 
+### review_y_specificity.py
+
+[Replay marker omissions](../RUNLOG.md#how-often-one-site-decides-the-endpoint)
+on the frozen native cohort. The default uses branching assignments bundled
+with Yleaf. For an alternate public FTDNA snapshot supply both `--ftdna-json`
+and `--ftdna-sha256` from the [version ledger](../VERSIONS.md).
+Only the flag set changes. Each flag requires the same ancestral and derived
+allele on separate branches at the same positive hg38 position. The
+`single_changes_winner` count measures distinct original winners affected
+by any single omission. The `decisive_*` counts measure individual omissions.
+The `above`, `below` and `exact` totals compare simultaneous omission with
+the original winner. Ties remain separate. No exclusion policy is applied
+by the production ranker.
+
 ### y_rank_sensitivity.py
 
 Compare path scores and historical pooled votes on two fixed status tables. Start from

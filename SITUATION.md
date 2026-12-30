@@ -4,8 +4,10 @@
 
 Updated **2026-12-30**. The first review covered the research record through 2026-10-28
 at `43273c02ce4a0bd788118d4da6c2a46460894d29`. The current tooling includes the December
-follow-ups below. The Iceman interpretation, registered outcomes and private sample results
-were not rerun or changed.
+follow-ups below. The [version ledger](VERSIONS.md) records current releases and the frozen
+inputs. The [December G-tree review](iceman-y/research/2026-12-30-tree-review.md)
+updates the catalogue interpretation. Local placements, registered outcomes
+and private sample results remain unchanged.
 
 | Checkpoint | What can be used now |
 |---|---|
@@ -23,6 +25,9 @@ were not rerun or changed.
 | December 30 placement review | [Single-site review](RUNLOG.md#development-controls) found one weight-sensitive disagreement and one compound label with compatible local topology. [Nine held-out families](RUNLOG.md#held-out-results) yielded nine same-letter calls on 951 loci and eight plus a tie on the broader panel. Only one primary endpoint matched the published node exactly. |
 | December 30 native calls | [308 new families](RUNLOG.md#native-outcomes) matched all first letters on both builds with terminal sites withheld. Removing prior study variants exposed two ties and a within-letter divergence on each build. [Hallast follow-up](RUNLOG.md#orthogonal-support-for-hallast-endpoints) found direct hs1 support for all deeper winners and both tied candidates. |
 | December 30 divergent branch | [Branch review](RUNLOG.md#2026-12-30---divergent-branch-review) favors DF27. Y88547 is assigned on both sides of the split in the alternate catalogue. Omitting it leaves only an upstream placement on the strict holdout. Scores and original outcomes are unchanged. |
+| December 30 specificity | [Reviewed all 38 assignments](RUNLOG.md#review-of-the-38-missing-endpoints). A [single flagged site](RUNLOG.md#how-often-one-site-decides-the-endpoint) determined 11 of 306 strict winners per build. Removing all flags moves 12 upstream and leaves two ties. |
+| December 30 genotype | [Y12567](RUNLOG.md#y12567-and-competing-x-sequence) shows X/Y competition in paired whole-genome remapping. The original matching hs1 alignment remains unverified. |
+| December 30 versions | [New backends](VERSIONS.md#liftover-engines) matched the controls. [YBrowse changes](VERSIONS.md#effect-of-the-new-ybrowse-export) exposed alias losses and two AA reversals. [FTDNA 8704](iceman-y/research/2026-12-30-tree-review.md) now puts the Z6219 pair above L166. |
 
 Use **`--verified-panel panel.ids --yleaf-data "$YLEAF_DATA"`** for matched
 automatic rankings with the frozen Yleaf tree. Check each `ranking_decision`.
@@ -35,19 +40,21 @@ rejects alongside both audits.
 
 ### Next work in order
 
-1. **Review marker specificity.** The [divergence replay](RUNLOG.md#reproduce-the-branch-comparison)
-   found 2,978 holdout loci with the same allele change assigned on separate
-   FTDNA branches. Evaluate how often one ambiguous site supplies all evidence
-   past a split and how much resolution would be lost by withholding it.
-   Keep the divergence and both ties in the original benchmark. Review the
-   26 ambiguous and 12 missing terminal mappings before extending the node map.
-2. **Separate release effects from reference effects.** Six native hs1 calls
-   went deeper, and the difference disappeared on the jointly callable set.
-   Compare equivalent filtering and callability before attributing this to
-   alignment. Inspect the Y12567 discordance against native read evidence
-   if available. Removing it did not change either winner. Preserve the
-   899 controls, nine Hallast families and 308 new
-   families as previously evaluated cohorts. Use new families for evaluating
+1. **Test an explicit historical name crosswalk.** Start with Page23 and
+   2611 in the [38-case review](RUNLOG.md#review-of-the-38-missing-endpoints).
+   Keep original and candidate mappings separate. Test alias selection against
+   all 15 [changed YBrowse IDs](VERSIONS.md#effect-of-the-new-ybrowse-export).
+   Keep Y66316 and YP3831 excluded pending polarity evidence. Recompute
+   masks for any new coordinates. Report sole ambiguous support alongside
+   the winner before evaluating any scoring change on new families.
+2. **Check competing X sequence and callability.** Screen the verified
+   panel for other hs1 X intervals mapping to hg38 Y. Prioritize callable
+   sites and direct votes for whole-genome checks. Seek the original
+   [Y12567 hs1 alignment](RUNLOG.md#y12567-and-competing-x-sequence).
+   Compare equivalent filtering before attributing the six deeper hs1
+   placements to alignment. Preserve both strict ties and the divergence.
+   Treat the 899 controls, nine Hallast families and 308 native families
+   as previously evaluated cohorts. Use new families for evaluating
    changes informed by them. Keep the original 49 unresolved results separate.
 3. **Review marker definitions.** The [additional checks](RUNLOG.md#marker-definition-follow-up)
    give one historical ancestral allele for M9406 and longer unique flanks
@@ -188,6 +195,10 @@ The July read-level work supports the project's **G-L166 placement**. Z6208 rema
 treatment as a distinct downstream terminal node is rejected in the **local tree**, not its allele
 call. The provisional PF3239 -> Z6219 -> L166 structure and the proposed Z6499 split are recorded
 with statuses and limitations in the [case verdict](iceman-y/README.md).
+The [FTDNA comparison](iceman-y/research/2026-12-30-tree-review.md)
+places FGC5696, S19530 and FT191098 above L166. Review these three in
+informative intermediates before changing local marker roles. FTDNA groups
+Z6499 with Z6494. The local read evidence cannot determine their order.
 
 The committed local tree covers this G subtree, not every Y haplogroup. A modern control on another
 branch needs its own verified topology kept with the external analysis. February's preliminary
@@ -197,7 +208,7 @@ The seven positively placed Swiss men occur at three sites; that is not seven de
 independent paternal lineages. I5118 has sparse supporting transversions, one molecule per tested
 site. The placement tables also return Aesch7 at L166 with `weak_ancestral=1;single_marker`, so a
 claim that I5118 is literally the only other tool-returned L166 placement needs that qualification.
-Z6499's below-versus-parallel direction remains a parsimony hypothesis. An unresolved child or
+The local Z6499 direction still rests on parsimony. An unresolved child or
 no-call cannot establish a universally basal terminal-star assignment.
 
 An expected derived marker called confidently ancestral is a useful discordance to investigate;
