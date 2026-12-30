@@ -3417,3 +3417,84 @@ VCF for the comparison. I could not verify an original matching hs1
 alignment. These pairs were selected on GRCh38, so this check cannot
 recover all native hs1 reads, reproduce the genotyper or establish a
 definitive allele. Keep individual alignments and genotypes external.
+
+## 2026-12-30 - FTDNA 8704 ancient evidence
+
+[Results, interpretation and replay](iceman-y/results/ftdna8704/README.md)
+for the [registered extract comparison](iceman-y/prereg/ftdna8704.md)
+(`33772fe`) and read follow-up (`fe8892e`). The branch definitions and
+extract key are in [VERSIONS.md](VERSIONS.md#ancient-read-comparison).
+The two extracts support G-L166 and exclude G-Z6215. The local pair
+uses three templates across two extracts, including two spanning both
+markers in D2051. I5118 also has three interior derived Z6134 reads.
+Aesch7's L167 observation is terminal on the same fragment as ancestral
+L166. Five informative Swiss intermediates give no decision on the
+three markers moved to the parent. All existing local calls stand.
+
+The Ötzi input was the same `dedup_out50/` whole-genome alignment as
+[the July E1 run](#e1--fgc5671-in-the-iceman-2026-07-26). Its full name is
+`iceman.oetzi.UDG_merge_combined.mapped_rmdup.pair.prim_rmdup.sort_rmdup.coord.bam`.
+The two additional BAMs are the original hg38 `rmdup` files for I5118
+(Test B unhedged) and Aesch7 (Test C). The script uses Python 3.14.4,
+pysam 0.23.3 and samtools 1.24-3-gdf68f20a. The BAM header records
+BWA-MEM 0.7.19-r1273 and the historical extended mapping reference
+`hg38p14DH3630O.fa`. No new mapping, deduplication or liftover.
+
+* Reconciled all 36 RGs and matched all 51 distinct positions shared
+  with the earlier L166, YFull, FTDNA block and exhaustive subtree
+  tables. Both extract and four library partitions recover the pooled
+  counts, including raw MQ0 and ceiling reads. Replayed all five TSVs
+  byte-identically. The profile helper uses the first 200,000 eligible
+  chrY reads per extract and the existing MD-based damage calculation.
+* The original mapping FASTA was absent at its recorded path. The
+  comparison uses literal pileup bases with BAQ off. Cross-checked all
+  66 positions, including the two independently located local-only sites,
+  with the usual reference-backed marker tool and GRCh38 base lookup.
+  All depths, allele counts, calls and site QC match. This checks these
+  sites and does not establish whole-reference identity.
+
+```sh
+cut -f2 "$OUT/otzi.tsv" | tail -n +2 | sort -u > "$OUT/names"
+python3 annotate/y_markers_pileup.py --bam "$OTZI_COORD_BAM" \
+  --ref "$INDEX/GCA_000001405.15_GRCh38_no_alt_analysis_set_masked.fna" \
+  --marker-file "$OUT/names" --out "$OUT/canonical.tsv"
+```
+
+SHA-256 of the indexed alignment inputs used here
+
+```text
+19c31264259daa67fa7be68110305c0109eeecc24f421c6e876e9b1f79085477  iceman.oetzi.UDG_merge_combined.mapped_rmdup.pair.prim_rmdup.sort_rmdup.coord.bam
+9a3cc897f6f3c122fd97f3b821195b96b013da471b1035231d919c20c1741c15  I5118.rmdup.bam
+2d20b33534a7f1e348774c0869b55476826dc351916cba4bf09628cd985cf202  Aesch7.rmdup.bam
+```
+
+**Input distinction.** The [historical post-DeDup total](METHODS.md#final-merge-snapshot-d2049-d2052)
+of 656,719,414 refers to `...sort_rmdup.bam`. A full sequential
+`samtools idxstats` scan of `...sort_rmdup.coord.bam` matched its index
+exactly at 656,609,714 mapped and 109,692 unmapped, or 656,719,406
+total. This is eight mapped records fewer than the earlier file's saved
+flagstat. The cause of the global difference remains unverified.
+To compare the actual panel, scan the pre-sort input sequentially and
+query the indexed coordinate input. Compare full records with
+multiplicity, including reads below the pileup thresholds.
+
+```sh
+awk -F '\t' '$7=="pooled" { print "chrY\t" ($4-1) "\t" $4 }' "$OUT/otzi.tsv" |
+  sort -k2,2n > "$OUT/sites.bed"
+samtools view -L "$OUT/sites.bed" "$OTZI_PRESORT_BAM" -o "$OUT/before.sam" --no-header
+samtools view -M -L "$OUT/sites.bed" "$OTZI_COORD_BAM" -o "$OUT/after.sam" --no-header
+LC_ALL=C sort "$OUT/before.sam" > "$OUT/before.sorted"
+LC_ALL=C sort "$OUT/after.sam" > "$OUT/after.sorted"
+cmp "$OUT/before.sorted" "$OUT/after.sorted"
+```
+
+Both files yielded **690 identical alignment records** at the 66 sites.
+The sorted SAM records have SHA-256
+`c681a6c01fc8fbd2e1bc3cb688854f49d482444c641fc42ebe3083df1968e922`.
+The global count difference does not change this panel. Do not treat
+these BAMs as interchangeable for an untested region.
+
+The first test run hit a temporary storage quota. After releasing the
+large scratch copies and using `TMPDIR=/var/tmp`, all 397 annotation
+tests and 40 tree checks passed. The four additional offline comparison
+checks passed. The local tree data rows are unchanged.

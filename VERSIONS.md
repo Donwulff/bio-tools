@@ -48,6 +48,17 @@ run-specific paths. Its own `SHA256SUMS` includes those files. Set
 | [YFull G-L91](https://www.yfull.com/tree/G-L91/) and [G-L166](https://www.yfull.com/tree/G-L166/) | Dated source lists and [Test B limitations](SITUATION.md#registration-reconciliation) | YTree 14.08.00, December 16. Saved HTML is a branch view, insufficient to reconstruct every historical block member. Page bytes can vary independently of the tree. |
 | [ISOGG](https://isogg.org/tree/index.html) | Historical names and [bundled position file](https://github.com/genid/Yleaf/blob/a230e4fdd0d86c2e2b0e222a014a9d9bfe1fe523/yleaf/data/hg38/isogg_positions_hg38.txt) | The indexed [history](https://isogg.org/tree/ISOGG_YDNA_Version_History.html) describes 2019–2020. Direct G and SNP-index fetches returned HTTP 403. Current official G definitions remain unverified. |
 
+### Ancient read comparison
+
+The [five-block audit](iceman-y/results/ftdna8704/README.md) checks
+FTDNA 8704 against the local July `resources/marker_index.tsv.gz`
+(SHA-256 `e9b32009cd6ccc56f73af925b3d77f5f5b85429202a9a3c977a862f457a7606f`).
+The extract key is [Wang et al. Table S1B–C](https://pmc-oa-opendata.s3.amazonaws.com/PMC10504632.1/mmc2.xlsx)
+(`57dfe14c16ff34f51985cfb678db5975949d738b959ce2e1fff76d8fcd6011ae`).
+The [run ledger](RUNLOG.md#2026-12-30---ftdna-8704-ancient-evidence)
+identifies the BAMs, software and validation. The December YBrowse
+refresh does not replace these historical marker definitions.
+
 ### Effect of the new YBrowse export
 
 Replayed the [broad preparation](RUNLOG.md#reproduce-the-placement-review)

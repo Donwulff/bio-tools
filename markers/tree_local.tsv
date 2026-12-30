@@ -34,6 +34,13 @@
 # overstated what published trees could resolve. These local node names,
 # roles and statuses preserve the original analysis. See the comparison
 # in iceman-y/research/2026-12-30-tree-review.md.
+# Read-level errata for the historical evidence strings below and their
+# placement exports (2026-12-30, iceman-y/results/ftdna8704/README.md):
+# I5118's two transversions are L166 and FGC5696. He has no L167 read
+# and his sole Z6219 transition remains a no-call. Three Z6134 reads
+# support the FTDNA L166 block. The Swiss counts are cohort totals.
+# Five men individually pass both sides of the intermediate test.
+# Of the three ancestral G-Z6494 sites in Ötzi, FGC5687 fails MQ0.
 #
 # The backbone (G-P287 .. G-PF3239) is the published path in
 # markers/backbone_control.txt. It is here so a run can show where a sample leaves

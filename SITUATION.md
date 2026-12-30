@@ -28,6 +28,7 @@ and private sample results remain unchanged.
 | December 30 specificity | [Reviewed all 38 assignments](RUNLOG.md#review-of-the-38-missing-endpoints). A [single flagged site](RUNLOG.md#how-often-one-site-decides-the-endpoint) determined 11 of 306 strict winners per build. Removing all flags moves 12 upstream and leaves two ties. |
 | December 30 genotype | [Y12567](RUNLOG.md#y12567-and-competing-x-sequence) shows X/Y competition in paired whole-genome remapping. The original matching hs1 alignment remains unverified. |
 | December 30 versions | [New backends](VERSIONS.md#liftover-engines) matched the controls. [YBrowse changes](VERSIONS.md#effect-of-the-new-ybrowse-export) exposed alias losses and two AA reversals. [FTDNA 8704](iceman-y/research/2026-12-30-tree-review.md) now puts the Z6219 pair above L166. |
+| December 30 ancient evidence | [Both Ötzi extracts](iceman-y/results/ftdna8704/README.md) support the FTDNA L166 block. Three fragments carry L166, two also carry L167. I5118 also has three interior Z6134 reads. Aesch7's opposing bases share one fragment. |
 
 Use **`--verified-panel panel.ids --yleaf-data "$YLEAF_DATA"`** for matched
 automatic rankings with the frozen Yleaf tree. Check each `ranking_decision`.
@@ -196,8 +197,9 @@ treatment as a distinct downstream terminal node is rejected in the **local tree
 call. The provisional PF3239 -> Z6219 -> L166 structure and the proposed Z6499 split are recorded
 with statuses and limitations in the [case verdict](iceman-y/README.md).
 The [FTDNA comparison](iceman-y/research/2026-12-30-tree-review.md)
-places FGC5696, S19530 and FT191098 above L166. Review these three in
-informative intermediates before changing local marker roles. FTDNA groups
+places FGC5696, S19530 and FT191098 above L166. The [individual review](iceman-y/results/ftdna8704/README.md#other-ancient-evidence)
+found 13 uncovered and two single ancestral observations across the five
+informative intermediates. Seek new coverage before changing any roles. FTDNA groups
 Z6499 with Z6494. The local read evidence cannot determine their order.
 
 The committed local tree covers this G subtree, not every Y haplogroup. A modern control on another
@@ -205,8 +207,9 @@ branch needs its own verified topology kept with the external analysis. February
 VCF comparison does not complete the July proposal to validate the newer read-level placement stack.
 
 The seven positively placed Swiss men occur at three sites; that is not seven demonstrated
-independent paternal lineages. I5118 has sparse supporting transversions, one molecule per tested
-site. The placement tables also return Aesch7 at L166 with `weak_ancestral=1;single_marker`, so a
+independent paternal lineages. I5118 has one read each at FGC5696 and L166,
+none at L167 and three derived reads at Z6134. The placement tables also
+return Aesch7 at L166 with `weak_ancestral=1;single_marker`, so a
 claim that I5118 is literally the only other tool-returned L166 placement needs that qualification.
 The local Z6499 direction still rests on parsimony. An unresolved child or
 no-call cannot establish a universally basal terminal-star assignment.

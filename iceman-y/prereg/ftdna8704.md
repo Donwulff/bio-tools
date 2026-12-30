@@ -44,7 +44,11 @@ previous no-power screens closed. Preserve the local scorer, tree,
 registrations and historical outcomes. Investigate contradictions before
 proposing any change.
 
-**Status.** REGISTERED 2026-12-30.
+**Status.** RUN 2026-12-30, registered in `33772fe`.
+[Both extracts](../results/ftdna8704/README.md) meet the block prediction.
+1412E2 has only a single read at L166 and none at L167. Five confirmed
+intermediates give no decision on the three moved sites, with two weak
+ancestral observations and 13 uncovered comparisons.
 
 ## E1 · Template and transition checks, 2026-12-30
 
@@ -70,4 +74,7 @@ template names, coordinates and qualities at both sites. Interpret
 alongside the original calls without changing them, promoting Z6134 to
 a local defining marker or inferring a new branch from Aesch7.
 
-**Status.** REGISTERED 2026-12-30.
+**Status.** RUN 2026-12-30, registered in `fe8892e`.
+[Three I5118 templates](../results/ftdna8704/reads.tsv) meet the interior
+criterion. Aesch7 has both observations on one fragment with the
+derived L167 base at its 3′ terminus. No local role or call changes.

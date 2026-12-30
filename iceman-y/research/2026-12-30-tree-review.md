@@ -34,6 +34,8 @@ split or establish which data the curators used.
   The alternative G→A record at 17,131,187 is a different change.
   [Ötzi is ancestral](../results/iceman_y_L166_evidence.tsv) at the three
   exclusion sites and [ancestral 10/0 at Z6499](../results/z6219_node/iceman_yfull_L166_defining.tsv).
+  The [mapping audit](../results/ftdna8704/README.md) removes FGC5687
+  from the usable evidence at 40% MQ0.
   The catalogue favors a shared downstream block. Those observations cannot
   order the sites or establish a distinct local G-Z6499 branch.
 * [YFull G-L91](https://www.yfull.com/tree/G-L91/) and [G-L166](https://www.yfull.com/tree/G-L166/)
@@ -50,9 +52,12 @@ men. FTDNA may share source data. Its agreement cannot establish a second
 paternal lineage or upgrade the post-hoc markers to registered evidence.
 
 For I5118, the [two transversions](../results/unhedged/unhedged_L166_defining.tsv)
-still each have one derived read. Under FTDNA 8704, **only the L166 read
-distinguishes L166 from its parent**. FGC5696 supports that parent or a
-descendant. The local scorer already treats FGC5696 as nondecisive.
+still each have one derived read. Of this pair, only L166 distinguishes
+the child. FGC5696 supports its parent or a descendant. **Correction after
+the [full read comparison](../results/ftdna8704/README.md)** — the earlier
+one-read statement was too broad. Three derived Z6134 reads also support
+the G-L166 block in 8704. The local scorer treats both Z6134 and FGC5696
+as equivalents.
 
 The [Test C table](../results/testC/testC_yfull_L166_defining.tsv) also
 cautions against copying the entire new block. Aesch23 has two derived
@@ -60,9 +65,9 @@ reads at Z6219 and one low-power ancestral read at FGC5696. SNPRA62 has
 two derived reads at Z6219 and one low-power ancestral read at S19530.
 Keep both weak observations weak. The [earlier pooled review](../results/z6219_node/cosegregation_yfull32.tsv)
 has no upstream coverage at those two sites. FT191098 failed the Iceman's
-mapping QC. The useful next test is a separately specified comparison of
-the three moved markers in informative intermediates, preserving all
-no-calls and existing quality rules.
+mapping QC. The [subsequent test](../prereg/ftdna8704.md) found no
+decisive call in 15 comparisons of these three markers in five informative
+intermediates. The full block remains unresolved by these men.
 
 ## Scope of the source search
 

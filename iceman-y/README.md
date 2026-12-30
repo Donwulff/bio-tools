@@ -7,11 +7,14 @@ metadata-only candidate research does not change its placements.
 **Read-level evidence places the Iceman at `G-L166` under this project's local tree. `Z6208` is
 derived, but is not treated as a separately resolved downstream node.**
 
-**December 30, 2026 update.** The [FTDNA comparison](research/2026-12-30-tree-review.md)
-places Z6219 and FGC5671 together at G-Z6209 above L166. It groups Z6499
-with the Z6494 exclusion markers below L166. The ladder here retains the
-project's original read-based hypotheses. Catalogue agreement adds no
-independent individuals.
+**December 30, 2026 update.** [Both extracts](results/ftdna8704/README.md)
+support the December 18 FTDNA G-L166 block and exclude G-Z6215.
+At the two local defining sites, 1412E2 contributes one L166 read.
+1412E3 contributes two fragments that each carry both L166 and L167.
+The [catalogue](research/2026-12-30-tree-review.md) places Z6219 and
+FGC5671 together at G-Z6209 above L166 and groups Z6499 with Z6494
+below it. The ladder retains the original local hypotheses. The five
+informative intermediates cannot settle the full membership of G-Z6209.
 
 Nature Communications 2025 (`s41467-025-61601-8`) reports `G2a2a1a2a1a1b (G-Z6208*)`. `Z6208` is a
 real SNP and the Iceman is genuinely derived at it (DP 9). The catalogue/tree annotations inspected
@@ -41,7 +44,7 @@ G-PF3239                     I14677, I14678, I15942  (Sardinia)  ── stop her
       │                      Aesch23 (Aesch); SNPRA61, SNPRA62 (Muttenz)
       └── G-L166             ÖTZI, I5118 (Hungary)
           ├── G-Z6208  refuted      ← the published label's node
-          ├── G-Z6494              Iceman ancestral 3/3 — sibling branch
+          ├── G-Z6494              Iceman ancestral at 3 sites, 2 pass mapping QC
           │   └── G-Z6211          Iceman ancestral 2/2
           └── G-Z6499  provisional  Iceman ancestral 10/0 — modern branch
 ```
@@ -59,8 +62,11 @@ Derived at two distinct transversion loci in the local `L166` block (`L166` and 
 a `DERIVED_1read_transversion` call under rules fixed before the data existed. Backbone `P15`,
 `PF3147`, `L91`, `PF3239`, `Z6043` all derived with no ancestral read. The call is a single molecule
 per site and is reported as exactly that. In the local scorer, `L166` is defining and `FGC5696`
-is an equivalent block marker. FTDNA 8704 assigns FGC5696 to the parent,
-leaving one read specific to L166 in that comparison. The tool also returns a thinner `L166` placement for `Aesch7`,
+is an equivalent block marker. FTDNA 8704 assigns FGC5696 to the parent.
+Of those two transversions only L166 supports the child. In the expanded
+panel, [three interior Z6134 reads](results/ftdna8704/README.md#other-ancient-evidence)
+also support the FTDNA L166 block. This C→T site remains nondecisive
+locally. I5118 has no L167 read. The tool also returns a thinner `L166` placement for `Aesch7`,
 with a weak ancestral observation; its caveat is described below. Thus `I5118` is not literally the
 only other tool-returned `L166` placement.
 
@@ -100,9 +106,9 @@ check, not a blanket exclusion of sequencing error, contamination or mismapping.
 - **`Z6135` and `Z6209`** may belong beside `Z6219`. That is a post-hoc scan result over 22
   positions, unregistered, and carries no weight; they are recorded as `equivalent` markers, which
   the scorer counts but never lets deepen a placement.
-- **`Aesch7`** places at `G-L166` off one derived `L167` read while carrying one low-power ancestral
-  read at `L166`. Both call rules are correct and together they produce a placement from a single
-  molecule. It prints `weak_ancestral=1` and is the only such sample in either cohort.
+- **`Aesch7`** places at `G-L166` on a single fragment. It carries ancestral
+  `L166` internally and derived `L167` at its [last base](results/ftdna8704/reads.tsv).
+  The local tool prints `weak_ancestral=1`. This remains a fragile placement.
 
 ## Where the published labels went wrong
 
@@ -171,6 +177,7 @@ read; commit timestamps are what makes that claim checkable. They are not requir
 - [`prereg/swiss_neolithic_L166.md`](prereg/swiss_neolithic_L166.md) — the Oberbipp series
 - [`prereg/unhedged_L166.md`](prereg/unhedged_L166.md) — the Sardinians and `I5118`
 - [`prereg/uniqueness_filter.md`](prereg/uniqueness_filter.md) — a filter tested and rejected
+- [`prereg/ftdna8704.md`](prereg/ftdna8704.md) — extract comparison, intermediate review and read checks
 - [`PROTOCOL_extending_analyses.md`](PROTOCOL_extending_analyses.md) — how a new question gets added
 
 The dated [candidate assessment](research/otzi_literature_candidates.md),
