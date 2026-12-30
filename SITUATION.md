@@ -22,6 +22,7 @@ were not rerun or changed.
 | December 30 path ranking | [Path-local voting and abstention](annotate/README.md#choosing-a-topology) replace automatic pooled votes. The [899-tip replay](RUNLOG.md#2026-12-30---path-scoring-replay) with the explicit Yleaf tree resolved 850 and left 49 unresolved. Label-only inference performed poorly. |
 | December 30 placement review | [Single-site review](RUNLOG.md#development-controls) found one weight-sensitive disagreement and one compound label with compatible local topology. [Nine held-out families](RUNLOG.md#held-out-results) yielded nine same-letter calls on 951 loci and eight plus a tie on the broader panel. Only one primary endpoint matched the published node exactly. |
 | December 30 native calls | [308 new families](RUNLOG.md#native-outcomes) matched all first letters on both builds with terminal sites withheld. Removing prior study variants exposed two ties and a within-letter divergence on each build. [Hallast follow-up](RUNLOG.md#orthogonal-support-for-hallast-endpoints) found direct hs1 support for all deeper winners and both tied candidates. |
+| December 30 divergent branch | [Branch review](RUNLOG.md#2026-12-30---divergent-branch-review) favors DF27. Y88547 is assigned on both sides of the split in the alternate catalogue. Omitting it leaves only an upstream placement on the strict holdout. Scores and original outcomes are unchanged. |
 
 Use **`--verified-panel panel.ids --yleaf-data "$YLEAF_DATA"`** for matched
 automatic rankings with the frozen Yleaf tree. Check each `ranking_decision`.
@@ -34,12 +35,12 @@ rejects alongside both audits.
 
 ### Next work in order
 
-1. **Review the site holdout.** Use the [native replay](RUNLOG.md#reproduce-the-native-comparison).
-   Seek an independent branch assignment for the within-letter divergence.
-   Inspect evidence on each side of the split and retain ties as unresolved.
-   A first-letter match cannot validate the deeper endpoints. Review the
-   26 ambiguous and 12 missing terminal mappings against versioned sources
-   before extending the node map.
+1. **Review marker specificity.** The [divergence replay](RUNLOG.md#reproduce-the-branch-comparison)
+   found 2,978 holdout loci with the same allele change assigned on separate
+   FTDNA branches. Evaluate how often one ambiguous site supplies all evidence
+   past a split and how much resolution would be lost by withholding it.
+   Keep the divergence and both ties in the original benchmark. Review the
+   26 ambiguous and 12 missing terminal mappings before extending the node map.
 2. **Separate release effects from reference effects.** Six native hs1 calls
    went deeper, and the difference disappeared on the jointly callable set.
    Compare equivalent filtering and callability before attributing this to

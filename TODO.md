@@ -51,7 +51,8 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
     now requires positive support and reports unresolved cases separately. The
     [single-site and held-out checks](RUNLOG.md#2026-12-30---single-marker-review-and-external-placements)
     cover sensitivity and nine external families. The [native replay](RUNLOG.md#reproduce-the-native-comparison)
-    adds 308 families. Follow the [site holdout and marker review](SITUATION.md#next-work-in-order)
+    adds 308 families. The [Y88547 review](RUNLOG.md#2026-12-30---divergent-branch-review)
+    found an ambiguous branch assignment. Follow the [marker specificity plan](SITUATION.md#next-work-in-order)
     and preserve the [frozen baseline](SETUP.md#frozen-comparison-baseline).
     Extend comparator freshness and schema checks to other drivers. Separate descriptive
     label/marker scores from topology-based placement. Do not present DP sums as supporting-molecule

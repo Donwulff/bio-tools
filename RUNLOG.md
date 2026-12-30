@@ -3189,3 +3189,107 @@ python3 "$REPO_ROOT/annotate/replay_native_y.py" \
   --pedigree ped --poznik poz.zip --phase3 "$PHASE3" --to37 "$TO37" --to38 "$TO38" \
   --hg38 hg38.vcf.gz --hs1 hs1.vcf.gz
 ```
+
+## 2026-12-30 - Divergent branch review
+
+**The evidence favors the published DF27 branch.** The site holdout gave
+one marker exclusive voting power on the U152 side of the split, although
+another catalogue puts the same change on both sides. Preserve the
+[original divergence and both ties](#native-outcomes). This retrospective
+review changes neither the scorer nor the benchmark.
+
+### What drove the divergence
+
+Y88547 is hg38 chrY 9,251,783 G→A. Reciprocal lift, ordered alleles and
+unique exact 51-base flanks agree. The G→T entry at the same coordinate
+is a different contrast. The frozen Yleaf `new_positions.txt` assigns G→A
+only to R-FT7270 under R-U152 and R-L2. The [FTDNA table bundled with the same Yleaf release](https://github.com/genid/Yleaf/blob/a2368eaaf08c0af53063514ed435d9e844b0ac1e/yleaf/data/hg38/ftdna_positions_hg38.txt)
+places G→A at **two nodes**.
+
+* R-FT9470 lies under R-U152 and R-L2. Its defining list includes FT7270.
+* R-FT300434 lies under R-DF27 and R-FGC78763.
+
+Thus, even a correct derived genotype cannot distinguish these branches on
+its own. The separate [Z42772 curation](https://www.ytree.net/BlockInfo.php?blockID=2044)
+also places the matching public entry on the DF27 side. This is a separate
+interpretation of public 1000 Genomes data. It shares source material and
+does not establish the exact endpoint or the origin of the repeated change.
+
+In the 308-family comparison, Y88547 had only one passing derived call on
+each build. No other marker at or below R-FT7270 had a qualifying record
+in either panel. Other families could not nominate that subtree. For the
+divergent outcome, removing Y88547 alone leaves the strict holdout above
+the published branch on both builds. The less restrictive terminal mask
+still reaches a descendant of DF27, including when Y88547 is omitted.
+Removing the misleading vote cannot restore missing positive evidence.
+
+### Checks outside the ranking
+
+Queried the original competitive GRCh38 alignments at seven positions,
+using the [high-coverage sequence index](https://1000genomes.s3.amazonaws.com/1000G_2504_high_coverage/1000G_2504_high_coverage.sequence.index)
+and indexed CRAM ranges. Checked chrY length and M5 against the frozen
+reference. Required MAPQ and base quality ≥ 30, excluded flags 0xF04,
+omitted gaps and counted overlapping mates once by read name. All seven
+positions had support in both read orientations. Y88547 itself was well
+supported. DF27, FGC78763 and FT300434 supported the published side,
+while U152, L2 and FT7270 were ancestral. At U152 and L2, hg38 REF is
+derived. The Phase 3 VCF also supports DF27 after reciprocal GRCh37
+projection. The read check reuses the native sequencing and Phase 3
+contributed to the published placement.
+
+A separate audit started from both paths below their last common FTDNA
+ancestor. At 88 hg38 positions, 100 YBrowse IDs gave 67 reciprocal
+verifications and 64 supported flank checks, with 63 passing both on
+the same strand. Require an exact hg38 position, allele pair and AA,
+a literal name or alias and a single FTDNA node for that contrast.
+Count each coordinate once. Keep all extra evidence outside the rankings.
+
+Of 50 such coordinates, 31 gave derived support on both builds on the
+DF27 side. These include 28 assigned to R-FT300434. The remaining 19
+coordinates, including all 18 on the opposite side, lacked a passing
+call in both VCFs. **Absence supplies no ancestral vote.** The original
+read check was important for that distinction. In a separate indexed
+check of the full release columns, each of the 28 had only one passing
+derived carrier per build under the same filters. These linked variants
+may have informed the catalogue itself. They cannot validate general
+accuracy or count as 28 independent placements.
+
+Across the original 88,238 loci, 3,645 have multiple FTDNA nodes at the
+same hg38 position with matching AA and derived allele, including 2,978
+on the strict holdout. This screen counts distinct nodes across aliases.
+A separate ancestry check on both masks found at least one pair of nodes
+with neither ancestral to the other at every flagged position. Trace all
+parent links because the frozen alternate tree includes shortcuts above
+some major clades. This catalogue disagreement cannot by itself establish
+biological recurrence. Check whether such sites decide other placements
+before proposing any general scoring change.
+
+### Reproduce the branch comparison
+
+Use the [native replay inputs](#reproduce-the-native-comparison) and frozen
+Yleaf checkout. Set `FORK` to a new external directory. The [review script](annotate/review_y_divergence.py)
+pins the FTDNA table and tree and both new audits. It finds the divergent
+placement from the eligible cohort on each build and requires the same case
+and sole distinguishing locus. It does not need a sample identifier.
+The alignment, Phase 3 and release-wide carrier checks above were separate
+follow-ups. The review command reproduces the ranking and two-build marker
+checks, including the effect of omitting Y88547.
+
+```bash
+set -eu
+cd "$FORK"
+tool="$REPO_ROOT/annotate/review_y_divergence.py"
+python3 "$tool" --yleaf-data "$YLEAF_DATA" --markers "$YB_HG38" prepare
+bcftools view -G --no-version -i 'ID=@fork.ids' -Oz "$YB_HG38" -o fork.hg38.vcf.gz
+bcftools view -G --no-version -i 'ID=@fork.ids' -Oz "$YB_HS1" -o fork.hs1.vcf.gz
+set -- --markers-hg38 fork.hg38.vcf.gz --markers-hs1 fork.hs1.vcf.gz \
+  --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1" --id-list fork.ids
+python3 "$REPO_ROOT/annotate/marker_crosswalk.py" "$@" \
+  --chain-hg38-to-hs1 "$CHAIN_HG38_TO_HS1" --chain-hs1-to-hg38 "$CHAIN_HS1_TO_HG38" \
+  --out fork.tsv
+python3 "$REPO_ROOT/annotate/check_marker_flanks.py" "$@" --width 51 --out fork.flanks.tsv
+python3 "$tool" --yleaf-data "$YLEAF_DATA" --markers "$YB_HG38" review \
+  --original "$WORK" --broad "$BROAD" --study "$STUDY" --bigtree "$BIGTREE" \
+  --pedigree "$NATIVE/ped" --poznik "$NATIVE/poz.zip" --phase3 "$PHASE3" \
+  --to37 "$TO37" --to38 "$TO38" --hg38 "$NATIVE/hg38.vcf.gz" --hs1 "$NATIVE/hs1.vcf.gz"
+```

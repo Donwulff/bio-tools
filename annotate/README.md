@@ -298,6 +298,17 @@ Hallast section counts direct support for previously selected deeper nodes,
 including tied candidates separately. It never uses the native genotypes to
 choose between them. See the [limits on interpretation](../RUNLOG.md#native-outcomes).
 
+### review_y_divergence.py
+
+[Reproduce the divergent branch review](../RUNLOG.md#reproduce-the-branch-comparison)
+with the pinned native releases. `prepare` writes public marker IDs for the
+two lineages below the split in the alternate FTDNA tree. Run the reciprocal
+and exact-flank audits, then `review`. It locates the divergence separately
+on each build, checks sensitivity to omitting Y88547, and summarizes
+single-node markers separately from the rankings. An allele can be correctly
+oriented across assemblies yet occur on multiple branches. Keep these
+retrospective diagnostics external and the original panel unchanged.
+
 ### y_rank_sensitivity.py
 
 Compare path scores and historical pooled votes on two fixed status tables. Start from
