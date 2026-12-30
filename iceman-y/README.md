@@ -90,6 +90,7 @@ lineages carrying the `Z6219`-derived / `L166`-ancestral state is **1**, observe
 | **Modern `G-L166` block comparison** | The Iceman is ancestral at `Z6499` 10/0, contrasting with the derived block used for comparison. The local tree's below-versus-parallel interpretation remains provisional. |
 | **`CGG017683`** (Crimea) | No placement power in the public deposit examined — zero reads at `Z6219`, `L166`, `L167` and `Z6499`, verified with all filters off. Of ~20 Iceman novel sites it covers 3, ancestral at all 3. Revisit only for a genuinely new input or correction. |
 | **`UNTA58_68Sk1`** (Augsburg) | No power. Zero reads across the nine-marker `L166` panel tested. |
+| **Two YFull Cagliari entries** | Modern Francalacci cohort members, excluded from the ancient comparison. Their G-Z6494 and G-Z6036 placements are [YFull assignments](research/2026-12-30-candidate-source-check.md#yfull-roster-and-exclusions). |
 
 The usual C>T/G>A deamination mechanism cannot explain these transversion states at `L166` (`C>A`)
 or `L167` (`T>A`), nor manufacture the ancestral C at `Z6499` (`C>T`). This is a directional damage
@@ -185,6 +186,8 @@ The dated [candidate assessment](research/otzi_literature_candidates.md),
 [research priorities/source-watch note](research/priorities_and_source_watch.md) preserve the Work
 assessments. They nominate prerequisites and possible follow-ups, not new placements. Their source
 commits and the unverified watch-scheduling claim are recorded in [SITUATION.md](../SITUATION.md).
+The [December candidate source check](research/2026-12-30-candidate-source-check.md)
+adds three ancient archive leads and records the status of the YFull entries.
 
 Working notes, gotchas and the full command history stay in the repository root
 ([`NOTES.md`](../NOTES.md), [`RUNLOG.md`](../RUNLOG.md), [`METHODS.md`](../METHODS.md)). Those files

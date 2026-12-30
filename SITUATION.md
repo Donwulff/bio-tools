@@ -29,6 +29,7 @@ and private sample results remain unchanged.
 | December 30 genotype | [Y12567](RUNLOG.md#y12567-and-competing-x-sequence) shows X/Y competition in paired whole-genome remapping. The original matching hs1 alignment remains unverified. |
 | December 30 versions | [New backends](VERSIONS.md#liftover-engines) matched the controls. [YBrowse changes](VERSIONS.md#effect-of-the-new-ybrowse-export) exposed alias losses and two AA reversals. [FTDNA 8704](iceman-y/research/2026-12-30-tree-review.md) now puts the Z6219 pair above L166. |
 | December 30 ancient evidence | [Both Ötzi extracts](iceman-y/results/ftdna8704/README.md) support the FTDNA L166 block. Three fragments carry L166, two also carry L167. I5118 also has three interior Z6134 reads. Aesch7's opposing bases share one fragment. |
+| December 30 candidate source check | [YFull roster and archive metadata](iceman-y/research/2026-12-30-candidate-source-check.md) document the modern Cagliari exclusions, CGG017683's existing no-power result, and three untested ancient leads with BAM/BAI deposits. |
 
 Use **`--verified-panel panel.ids --yleaf-data "$YLEAF_DATA"`** for matched
 automatic rankings with the frozen Yleaf tree. Check each `ranking_decision`.

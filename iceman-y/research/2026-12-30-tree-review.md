@@ -83,3 +83,5 @@ freshness of the [map](https://haplotree.info/maps/ancient_dna/). Direct
 ISOGG G retrieval was blocked. I found no new human Y read release changing
 the verdict in this bounded search. There was no exhaustive archive scan.
 Keep the [October candidate shortlist](otzi_literature_candidates.md) open.
+The [subsequent roster check](2026-12-30-candidate-source-check.md) documents
+YFull's age annotations and three additional ancient ENA deposits.

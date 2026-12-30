@@ -309,6 +309,12 @@ resolves the terminal node. Filters: `-q 25 -Q 20 --no-BAQ`, hg38.
 **Can We Go Deeper Than G-L166\*? (2026-07-25)**
 Going below `G-L166` requires a second individual sharing novel derived SNPs. Status of that search:
 
+**December 30, 2026 update.** The current YFull HTML confirms that the two Cagliari
+entries are modern Francalacci cohort samples at G-Z6494 and G-Z6036. Both are excluded
+from the ancient comparison. See the [dated roster check](iceman-y/research/2026-12-30-candidate-source-check.md#yfull-roster-and-exclusions)
+for the current placements, access limits and the outcome for CGG017683. The notes below
+preserve the July observations.
+
 - **Sample lists on the YFull node pages could not be read reliably.** Two automated fetches of the same
   `yfull.com/tree/G-L166/` page returned conflicting sample-to-node assignments (one put
   `YF016547`/`ERS257168`/`YF096592` on `L166*`; the other put only `CGG017683` there and moved the rest
