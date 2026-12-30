@@ -1,0 +1,30 @@
+2026-12-30. Fixed before scoring native genotypes.
+
+Compare public 1000 Genomes high-coverage native GRCh38 and CHM13v2 chrY
+calls with Poznik 2016 Supplementary Data 3, column 3. Use all jointly
+listed subjects with male pedigree entries after excluding family components
+of BigTree and Hallast S1 through both pedigrees. One subject per remaining
+component. Report first letters on the entire cohort and depth only for
+literal unique terminal-marker positions and Yleaf nodes. Count unmapped
+or ambiguous markers separately. Never consult a placement to select a path.
+
+Use the frozen 88,238-site broad panel and Yleaf tree from 7772903.
+Withhold every identifiable coordinate of all eligible published terminal
+names across the panel, including ambiguous names, on both builds. For a
+second panel also require a unique reciprocal hg38 to GRCh37 mapping and
+exclude the Poznik supplementary SNV positions and Phase 3 Y variants.
+Report reachable depth before scoring. Keep the default scorer from a1d795c.
+Use unique-position PASS biallelic SNPs matching the exact native definition,
+complete haploid or homozygous diploid GT, DP >= 5 and GQ >= 20 on each
+build. Missing records, missing quality, mixed alleles and incompatible
+records give no vote. Never infer reference genotypes at absent sites.
+Report calls on each build and repeat on the intersection callable for
+each subject. Count disagreements and unresolved reasons separately.
+
+Separately, revisit the nine Hallast assemblies. Retain the prior mask,
+published labels, winners and ties. For deeper endpoints check direct
+native support, contradiction and missing evidence on each build. Also
+check support from distinct positions outside the two assembly panels on
+the frozen hg38 tree. Do not select among ties or add these subjects to
+the new cohort. Treat these checks as orthogonal sequencing evidence,
+with shared individuals, markers or reads disclosed.

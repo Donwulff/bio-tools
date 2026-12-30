@@ -55,7 +55,7 @@ def panels(args):
     return primary, broad
 
 
-def study_cohort(folder, bigtree):
+def study_roster(folder, bigtree):
     import openpyxl
 
     for name, digest in {
@@ -91,7 +91,11 @@ def study_cohort(folder, bigtree):
             continue
         held[sample] = (label[0], marker, entries[sample])
     check(len(held) == len({ped[k][0] for k in held}) == 9, "unexpected family overlap")
-    return held
+    return held, {row[0] for row in rows}
+
+
+def study_cohort(folder, bigtree):
+    return study_roster(folder, bigtree)[0]
 
 
 def verified_file(path, entry):
@@ -109,7 +113,7 @@ def download(folder, held):
     print("Verified assemblies", len(held))
 
 
-def terminal_paths(folder, markers, terms):
+def terminal_candidates(folder, markers, terms):
     for path, digest in branch.yleaf_files(folder).items():
         frozen(path, digest)
     frozen(markers, control.HG38_MARKERS_SHA256)
@@ -135,13 +139,21 @@ def terminal_paths(folder, markers, terms):
     parents = {child: node for node, children in tree.items() for child in children}
     paths = {}
     for k in terms:
-        check(len(nodes[k]) == len(positions[k]) == 1, "ambiguous terminal")
+        if len(nodes[k]) != 1 or len(positions[k]) != 1:
+            continue
         node, = nodes[k]
-        check(node in tree, "unmapped terminal")
+        if node not in tree:
+            continue
         path = [node]
         while path[-1] in parents:
             path.append(parents[path[-1]])
         paths[k] = tuple(reversed(path))
+    return paths, positions, nodes
+
+
+def terminal_paths(folder, markers, terms):
+    paths, positions, _ = terminal_candidates(folder, markers, terms)
+    check(len(paths) == len(terms), "ambiguous or unmapped terminal")
     return paths, set.union(*positions.values())
 
 
@@ -239,7 +251,7 @@ def panel_masks(primary, broad, paths, excluded):
     return masks
 
 
-def assemblies(args, held):
+def assemblies(args, held, observe=None):
     paths, excluded = terminal_paths(args.yleaf_data, args.markers, {v[1] for v in held.values()})
     check(len(paths) == len(excluded) == 9, "terminal collisions")
     primary, broad = panels(args)
@@ -260,7 +272,10 @@ def assemblies(args, held):
                 counts = totals[name, build]
                 entries = [calls[build][x] for x in mask]
                 counts.update(s for m, s in entries)
-                outcomes.add(record(counts, branch.decide(entries), letter, paths[marker]))
+                decision = branch.decide(entries)
+                outcomes.add(record(counts, decision, letter, paths[marker]))
+                if observe and build == "hg38":
+                    observe(key, name, paths[marker], decision, calls[build], mask)
             changes[name, "decisions"] += len(outcomes) > 1
     for (name, build), counts in totals.items():
         print(name, build, len(masks[name]), summary(counts, len(held), len(masks[name])))

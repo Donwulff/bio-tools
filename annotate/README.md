@@ -281,6 +281,23 @@ limitations](../RUNLOG.md#held-out-results) before interpreting first letters
 or comparing terminal depth. Two orientations of the same assembly do not
 measure native callset agreement.
 
+### replay_native_y.py
+
+[Replay the native comparison](../RUNLOG.md#reproduce-the-native-comparison)
+on the pinned public GRCh38 and CHM13v2 chrY releases. This takes the original
+VCFs, Poznik supplementary ZIP, both pedigrees, earlier marker audits and
+Hallast study inputs. Keep the data and scratch files external. The command
+reports only aggregate results. Use the [frozen protocol](native_y_protocol.txt)
+for cohort exclusions and thresholds.
+
+`native` scores the callable sites on each build. `joint` uses each person's
+intersection. `no_mapping` retains first-letter comparisons without a unique
+published terminal node. Compare `terminal_mask` with `site_holdout` to see
+how much of the result survives removing earlier study sites. A later
+Hallast section counts direct support for previously selected deeper nodes,
+including tied candidates separately. It never uses the native genotypes to
+choose between them. See the [limits on interpretation](../RUNLOG.md#native-outcomes).
+
 ### y_rank_sensitivity.py
 
 Compare path scores and historical pooled votes on two fixed status tables. Start from

@@ -21,6 +21,7 @@ were not rerun or changed.
 | December 30 scoring stress test | [899 BigTree matches](RUNLOG.md#2026-12-30---bigtree-scoring-stress-test) exposed automatic winners with zero derived votes in 580 cases. Shared sources, phylogenetic imputation and a single callset limit this to a diagnostic. |
 | December 30 path ranking | [Path-local voting and abstention](annotate/README.md#choosing-a-topology) replace automatic pooled votes. The [899-tip replay](RUNLOG.md#2026-12-30---path-scoring-replay) with the explicit Yleaf tree resolved 850 and left 49 unresolved. Label-only inference performed poorly. |
 | December 30 placement review | [Single-site review](RUNLOG.md#development-controls) found one weight-sensitive disagreement and one compound label with compatible local topology. [Nine held-out families](RUNLOG.md#held-out-results) yielded nine same-letter calls on 951 loci and eight plus a tie on the broader panel. Only one primary endpoint matched the published node exactly. |
+| December 30 native calls | [308 new families](RUNLOG.md#native-outcomes) matched all first letters on both builds with terminal sites withheld. Removing prior study variants exposed two ties and a within-letter divergence on each build. [Hallast follow-up](RUNLOG.md#orthogonal-support-for-hallast-endpoints) found direct hs1 support for all deeper winners and both tied candidates. |
 
 Use **`--verified-panel panel.ids --yleaf-data "$YLEAF_DATA"`** for matched
 automatic rankings with the frozen Yleaf tree. Check each `ranking_decision`.
@@ -33,24 +34,25 @@ rejects alongside both audits.
 
 ### Next work in order
 
-1. **Check terminal resolution.** The [held-out comparison](RUNLOG.md#held-out-results)
-   tests the same assembly sequence in both orientations. Seek independent
-   downstream placements for the below-node results. Both primary upstream
-   stops lacked markers in the expected subtree. Quantify such coverage gaps
-   before evaluating new panels. Preserve the broader-panel tie.
-   Keep the original 49 unresolved results separate from the additional-site
-   diagnostic. Use [the replay commands](RUNLOG.md#reproduce-the-placement-review).
-2. **Test native callsets on new families.** Find independently established
-   placements and matched native hg38 and hs1 evidence across more clades.
-   Screen family and marker overlap, freeze masks, scoring and abstention,
-   and report exact, above, below, divergent and unresolved counts. Keep
-   the 899 development controls and nine tested families out of evaluation
-   of changes informed by them. Do not tune on the published terminal labels.
-3. **Review unresolved marker definitions.** Seek independent ancestral assignments
-   for M9406, Y8325, YP2257, YP2258 and YP2260. Keep them out of the controls.
-   Recheck Y29390's displaced context and the repeated windows separately. The
-   sequence test establishes orientation only where context is unique. The two
-   YBrowse releases and the tested Yleaf table cannot adjudicate ancestry alone.
+1. **Review the site holdout.** Use the [native replay](RUNLOG.md#reproduce-the-native-comparison).
+   Seek an independent branch assignment for the within-letter divergence.
+   Inspect evidence on each side of the split and retain ties as unresolved.
+   A first-letter match cannot validate the deeper endpoints. Review the
+   26 ambiguous and 12 missing terminal mappings against versioned sources
+   before extending the node map.
+2. **Separate release effects from reference effects.** Six native hs1 calls
+   went deeper, and the difference disappeared on the jointly callable set.
+   Compare equivalent filtering and callability before attributing this to
+   alignment. Inspect the Y12567 discordance against native read evidence
+   if available. Removing it did not change either winner. Preserve the
+   899 controls, nine Hallast families and 308 new
+   families as previously evaluated cohorts. Use new families for evaluating
+   changes informed by them. Keep the original 49 unresolved results separate.
+3. **Review marker definitions.** The [additional checks](RUNLOG.md#marker-definition-follow-up)
+   give one historical ancestral allele for M9406 and longer unique flanks
+   for CTS11670. Seek independently polarized alleles for M9406, Y8325,
+   YP2257, YP2258 and YP2260. Check the displaced Y29390 repeat with
+   independent alignments. Keep these out of the frozen panels.
 4. **Keep private QC separate.** For a future authorized analysis use the [three-way
    comparison](annotate/LIFTOVER.md#compare-the-verified-panel) on native hs1, lifted
    hg38 and direct hg38 with the same verified panel and thresholds. Compare native

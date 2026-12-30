@@ -3003,3 +3003,189 @@ python3 "$tool" fetch --study "$STUDY" --bigtree "$BIGTREE"
 python3 "$tool" assemblies "$@" --study "$STUDY" --markers "$YB_HG38" \
   --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1"
 ```
+
+## 2026-12-30 - Native chrY placement comparison
+
+### Sources and frozen protocol
+
+Used two public high-coverage 1000 Genomes releases. The
+[NYGC GRCh38 callset](https://www.internationalgenome.org/data-portal/data-collection/30x-grch38)
+has 3,202 sample columns on chrY. The [CHM13v2 release](https://github.com/marbl/CHM13)
+in the 3,202-sample collection has 1,599 in its chrY file. Both are native
+alignments and calls. They share the high-coverage sequencing source.
+Reference choice, pipelines, joint calling and release filters can all
+contribute to differences. Neither assembly representation is the answer key.
+
+For expectations use [Poznik et al. 2016](https://www.nature.com/articles/ng.3559),
+[Supplementary Data](https://static-content.springer.com/esm/art%3A10.1038%2Fng.3559/MediaObjects/41588_2016_BFng3559_MOESM283_ESM.zip),
+file `3.haplogroups.txt`, column three. These published Phase 3 assignments
+predate the high-coverage calls. Use the first letter and the most derived
+reported ISOGG SNP. Of 1,244 subjects, 1,234 appear in both native headers.
+Connect family IDs, parents and recorded relatives in the [earlier pedigree](#held-out-placement-protocol)
+and parent links in the [3,202-sample pedigree](https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/1kGP.3202_samples.pedigree_info.txt).
+Exclude whole connected components touching any BigTree subject or any
+of the 43 Hallast study rows. Require male entries in both pedigrees.
+This leaves **308 distinct families across 14 first letters**. The screen
+only covers documented relationships. These participants were outside the
+899-person replay, though their Phase 3 records contributed to site discovery.
+
+The [local protocol](annotate/native_y_protocol.txt) was fixed after screening
+metadata and before scoring genotypes (SHA-256
+`c20bfb57a23e55b19f36fa5ceed5e05d46aab9dab77db02627154b55cad72f39`).
+Use the same frozen Yleaf tree and scorer. Of 308 placements, 270 have a
+unique terminal position and node, 26 are ambiguous and 12 lack a mapping.
+Keep all 308 for first-letter reporting. Assess depth only in the 270.
+
+* **Terminal mask** removes all 124 identifiable hg38 coordinates of the
+  cohort's published terminal names, including ambiguous matches, from both
+  representations of the 88,238-site panel. This removes 33 panel sites.
+  Of the 270 mapped placements, 142 have direct marker coverage and all
+  have a marker in the expected subtree before genotype filtering.
+* **Site holdout** additionally requires a unique reciprocal GRCh37 projection
+  and excludes both Phase 3 chrY variant positions and Poznik supplementary
+  section 5 SNV coordinates, including the coverage subset. This leaves 76,614
+  sites with direct coverage for 105 placements and subtree coverage for
+  all 270. Linkage, related catalogues and ascertainment remain possible.
+
+Require exactly one record at the native position, FILTER PASS, matching
+biallelic REF and ALT in order and a complete haploid or homozygous diploid
+GT. Require DP ≥ 5 and GQ ≥ 20. These are evaluation choices only. Retain
+mixed calls, missing evidence and absent records as no-calls. The native
+comparison uses each release's callable loci. The joint comparison uses
+only loci callable on both builds for that individual, preserving each
+build's allele orientation and weight. Missing sites never imply reference
+support. Resolve ties and nonpositive evidence by abstention.
+
+### Native outcomes
+
+Each row counts 308 families once. The last five columns cover the 270
+mapped placements, including their unresolved cases. Above and below are
+relative to the published marker's node. A deeper endpoint is compatible
+with the reported branch but still needs evidence for the additional depth.
+
+| Mask and calls | Same letter | Different | Unresolved | Exact | Above | Below | Divergent | Mapped unresolved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Terminal, native hg38 | 308 | 0 | 0 | 4 | 5 | 261 | 0 | 0 |
+| Terminal, native hs1 | 308 | 0 | 0 | 4 | 5 | 261 | 0 | 0 |
+| Terminal, joint on each build | 308 | 0 | 0 | 4 | 5 | 261 | 0 | 0 |
+| Site holdout, native hg38 | 305 | 1 | 2 | 12 | 25 | 230 | 1 | 2 |
+| Site holdout, native hs1 | 306 | 0 | 2 | 12 | 24 | 231 | 1 | 2 |
+| Site holdout, joint on each build | 305 | 1 | 2 | 12 | 25 | 230 | 1 | 2 |
+
+Every unresolved result is a positive tie. With the terminal mask the
+native builds select the same endpoint in 302 cases. In six cases hs1
+selects a descendant of the hg38 call. On the site holdout 300 endpoints
+match, six hs1 endpoints are deeper and two pairs are unresolved.
+Restricting to jointly callable loci produces identical winners in all
+308 and 306 resolved pairs respectively. This is a sensitivity check on
+available evidence, with fewer opportunities to resolve a deeper branch.
+
+| Mask | hg38 calls | hs1 calls | Jointly callable | Either derived among joint | Different states |
+|---|---:|---:|---:|---:|---:|
+| Terminal | 2,924,135 | 3,151,295 | 2,643,597 | 25,341 | 1 |
+| Site holdout | 747,546 | 800,348 | 657,721 | 5,842 | 1 |
+
+These are person-locus pairs in the 308 families only. The terminal mask
+had 14,747 usable records on hg38 and 14,927 on hs1, with 14,742 in common.
+The holdout had 3,857 and 3,960, with 3,854 in common. A release record can
+still lack a passing genotype for an individual. An initial scratch count
+of the two marginal call totals also included nine follow-up subjects.
+The table and replay restrict both margins to the same 308 as the rankings
+and joint counts. A separate tally reproduced those denominators. An indexed
+pysam check at 32 positions per build agreed with the streaming reader for
+20,288 genotypes, including no-calls, across both groups.
+
+### Follow-up on discrepancies
+
+The same single discordance appears on both masks, at Y12567. Both
+definitions are forward C→T with ancestral C. Among 171 joint calls at
+this marker, 164 were ancestral on both builds, six derived on both and
+one ancestral on hg38 and derived on hs1. Both genotypes passed even
+DP ≥ 10 and GQ ≥ 30. Dropping that marker for the discordant comparison
+left both winning nodes unchanged on both masks. The VCFs alone cannot
+explain the difference.
+
+Rechecked the native records at the direct derived sites of deeper hs1
+winners. Each of the six differences on each mask had one extra supporting
+site. Five corresponding hg38 records failed FILTER and one was absent.
+The releases therefore offer unequal evidence. The extra depth does not
+establish a gain in accuracy.
+
+On the site holdout the hg38 first-letter discrepancy is an **upstream
+stop** supported by one derived locus. The divergent placement is a
+different case within the expected first letter. On both builds only one
+derived site lies beyond the common ancestor on the winning side and no
+qualifying record remains on the path from the split to the published
+node. Restoring the terminal-mask panel returns a descendant of the
+published node. One tie spans an ancestor and a descendant of the published
+node. The other ties two descendants. Keep both unresolved.
+
+### Orthogonal support for Hallast endpoints
+
+Replayed the nine [long-read placements](#held-out-results) separately.
+For a deeper endpoint, look for a derived native genotype at a site supplying
+direct assembly support to that node. Count the endpoint once even when
+several SNPs support it. Also examine different, unique hg38 Yleaf SNPs
+assigned directly to that node, excluding both original panels and the
+nine published terminal positions. Require hg38 REF to be one of the
+listed alleles and the same genotype filters. These extra loci are an
+hg38-only check. They never enter either ranking.
+
+| Deeper endpoints | Native hg38 support | Native hs1 support | Distinct hg38 marker support |
+|---|---:|---:|---:|
+| Original panel, six winners | 6 | 6 | 3 |
+| Broader panel, eight winners | 7 | 8 | 3 |
+| Broader panel, two tied candidates from one family | 1 | 2 | 0 |
+
+All other direct checks lacked a passing call. All other distinct-site
+checks lacked an eligible extra marker. No group had a callable ancestral
+contradiction at the checked sites. **Both tied candidates have hs1
+support.** The original placement remains unresolved. Panel rows overlap.
+The native Illumina observations are separate from assembly sequencing,
+but can share reads with the published phylogeny and with each other.
+They corroborate SNP evidence without independently assigning a new
+terminal branch.
+
+### Marker definition follow-up
+
+Projected the five excluded [ancestral conflicts](#selecting-reverse-sites)
+to GRCh37 with the same reciprocal chains. In Poznik supplementary section 5
+`snps.global.ancestral.alleles.txt`, only **M9406** had an entry. GRCh37 Y
+24,377,975 maps forward to hg38 chrY 22,231,828. The published G agrees
+with the hg38 assignment, implying C on the reverse hs1 strand where the
+catalogue gives A. This is historical corroboration. The independent
+origin of the catalogue assignment is unknown. Y8325, YP2257, YP2258 and
+YP2260 lacked entries. Keep all five out of the verified panels.
+
+Rechecked exact flanks in the two frozen reference subsets, omitting the
+center, counting both orientations and overlapping hits. CTS11670 gives
+two hits on each reference at 51 bases per side. At 75, 100, 150, 300,
+500 and 1,000 it has one hit each. The 75 and 1,000 base windows recover
+hg38 21,048,383 and reverse hs1 21,902,558. Y29390 instead matches hs1
+23,151,019 uniquely at widths 25 and 51, four bases before the audited
+23,151,023, and has no exact hs1 hit at the longer widths. Wider windows
+cannot retroactively change the frozen 51-base controls. Neither site was
+added or moved.
+
+### Reproduce the native comparison
+
+Start with the [placement review inputs](#reproduce-the-placement-review),
+including the nine verified assemblies. Use a fresh external directory for
+the native files. The [replay](annotate/replay_native_y.py) pins both compressed
+VCFs, the supplementary ZIP and the second pedigree by SHA-256. It streams
+the original VCF records and prints aggregates. Keep all files outside the
+repository. No liftover of sample VCFs, Java backend or remapping is involved.
+
+```bash
+set -eu
+cd "$NATIVE"
+curl -fSL 'https://1000genomes.s3.amazonaws.com/1000G_2504_high_coverage/working/20201028_3202_raw_GT_with_annot/20201028_CCDG_14151_B01_GRM_WGS_2020-08-05_chrY.recalibrated_variants.vcf.gz' -o hg38.vcf.gz
+curl -fSL 'https://human-pangenomics.s3.us-west-2.amazonaws.com/T2T/CHM13/assemblies/variants/1000_Genomes_Project/chm13v2.0/all_samples_3202/1KGP.CHM13v2.0.chrY.recalibrated.snp_indel.pass.vcf.gz' -o hs1.vcf.gz
+curl -fSL 'https://static-content.springer.com/esm/art%3A10.1038%2Fng.3559/MediaObjects/41588_2016_BFng3559_MOESM283_ESM.zip' -o poz.zip
+curl -fSL 'https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/1kGP.3202_samples.pedigree_info.txt' -o ped
+python3 "$REPO_ROOT/annotate/replay_native_y.py" \
+  --original "$WORK" --broad "$BROAD" --study "$STUDY" --yleaf-data "$YLEAF_DATA" \
+  --markers "$YB_HG38" --bigtree "$BIGTREE" --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1" \
+  --pedigree ped --poznik poz.zip --phase3 "$PHASE3" --to37 "$TO37" --to38 "$TO38" \
+  --hg38 hg38.vcf.gz --hs1 hs1.vcf.gz
+```
