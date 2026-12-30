@@ -53,8 +53,9 @@ before examining alleles for a new claim.
   FGC5671 in G-Z6209 above G-L166, and groups Z6499 with Z6494 below it
   under G-Z6215. The [tree review](2026-12-30-tree-review.md) and
   [ancient read comparison](../results/ftdna8704/README.md) cover this
-  topology. A fresh Discover ancient-sample roster is still unchecked.
-  The October Discover access attempt could not verify its candidate labels.
+  topology. The [subsequent Discover check](2026-12-30-ftdna-discover.md)
+  recovered the sample roster and preview and uncertainty flags from the
+  public JSON. The October Discover attempt could not verify those labels.
 * **Primary studies, ENA and literature.** The [October review](otzi_literature_candidates.md)
   records accessions, prior screens and unresolved assay provenance. The
   [December literature check](2026-12-30-tree-review.md#scope-of-the-source-search)
