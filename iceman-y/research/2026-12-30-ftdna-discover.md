@@ -57,14 +57,17 @@ branches account for eight further entries.
 
 ## Handoff
 
-Prioritize a small coverage check for I48091, I22615 and I27840 alongside
-the prior shortlist. For the downstream question compare coverage of Z6499
+When analysis resumes, the first coverage candidates from this roster are
+I48091, I22615 and I27840 alongside the prior shortlist. For the downstream
+question compare coverage of Z6499
 and Z6494 in the same individual. The directly attached G-Z6215 entries
 and the descendants may provide different informative contrasts. Check
 archive reference, filters and target overlap. Register any claim-bearing
 allele comparison under the [extension protocol](../PROTOCOL_extending_analyses.md).
-The roster and accession checks added no marker calls. Captures without
-adequate target coverage remain unresolved.
+The [source and evidence record](2026-12-30-candidate-source-check.md#scope-and-evidence-record)
+defines the current documentation scope. The roster and accession checks
+added no marker calls. Captures without adequate target coverage remain
+unresolved.
 
 Provenance for the primary inputs retrieved on December 30:
 

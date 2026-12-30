@@ -187,7 +187,10 @@ The dated [candidate assessment](research/otzi_literature_candidates.md),
 assessments. They nominate prerequisites and possible follow-ups, not new placements. Their source
 commits and the unverified watch-scheduling claim are recorded in [SITUATION.md](../SITUATION.md).
 The [December candidate source check](research/2026-12-30-candidate-source-check.md)
-adds three ancient archive leads and records the status of the YFull entries.
+and [Discover review](research/2026-12-30-ftdna-discover.md) record the
+YFull and FTDNA entries, their archive leads and the checks already done.
+The [scope and evidence record](research/2026-12-30-candidate-source-check.md#scope-and-evidence-record)
+keeps leads for other ancient Y branches in view alongside the Ötzi comparison.
 
 Working notes, gotchas and the full command history stay in the repository root
 ([`NOTES.md`](../NOTES.md), [`RUNLOG.md`](../RUNLOG.md), [`METHODS.md`](../METHODS.md)). Those files

@@ -6,6 +6,21 @@ indexed nuclear BAMs in ENA and are queued for a marker coverage check.
 This review examined public tree pages, sample annotations and archive
 metadata. No sequence files or alleles were examined.
 
+## Scope and evidence record
+
+Ötzi is the starting point for the investigation. Keep ancient samples in
+the source inventory when they can clarify other Y branches, marker
+assignments, or the limits of an assay. A useful refinement can improve
+the wider tree and give us a better comparison for Ötzi. The current phase
+records sources, checks and open questions. Coverage and allele work stays
+in the handoff for a later phase.
+
+| What was checked | How and where to find it |
+|---|---|
+| Published placement and sample identity | Read the YFull subtree HTML and Sardinian study table, and compare the tree snapshot byte for byte. For FTDNA, use the public Time Tree and report JSON to distinguish the assigned branch, shared ancestor and uncertainty flags. Trace aliases, assay and library composition to the study supplements where available. See the [October candidate review](otzi_literature_candidates.md) and [Discover review](2026-12-30-ftdna-discover.md). |
+| Archive availability | Join study and sample aliases to ENA `read_run` records. A submitted BAM/BAI listing confirms the published file pair. Record any remaining header, extract identity, reference and filtering questions with the accession. |
+| Previous read checks | Cite the existing per-sample tables and registrations when an individual has been assayed. Record the loci and distinguish uncovered sites, inconclusive reads and supported ancestral or derived states. See the [Ötzi and ancient comparison](../results/ftdna8704/README.md) and the [earlier exclusions and no-power cases](../README.md#who-is-ruled-out-and-why). |
+
 ## YFull roster and exclusions
 
 The [G-L166 subtree](https://www.yfull.com/tree/G-L166/) returned YTree
