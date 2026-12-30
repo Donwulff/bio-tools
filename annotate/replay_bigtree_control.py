@@ -21,6 +21,11 @@ from y_rank_sensitivity import DEAM_WEIGHT, NORMAL_WEIGHT, ranking, row_candidat
 
 
 # Public releases only. The column layout, tip grammar and assembly assumptions are release-specific.
+PHASE3_SHA256 = "ab44a3c0af218746712864966c05a4b2d6332ca2bfc94dd55b83bf07d4549307"
+TO37_SHA256 = "e3a42338508eee1fa55ab8d0f70054079a3e84ed8c41984ffbf87b5b584d0838"
+TO38_SHA256 = "3830230bea2d5850e61b088edb25ec667eeb08df555a53ec3ac25c2a3542302d"
+HG38_MARKERS_SHA256 = "35d610720c9f55da683ef997217a0a7cf0f1182e3cd3002c966601ac6630fc96"
+Y37_SHA256 = "acb5a25c2f7bd887fd291d7aae21df0151c62ca15bfd64395ac506681f2256de"
 FILES = {
     "BigTree.Y_GRCh37.V2.250606.nwk": "68d724cad5130d394f20caf8fbadc20a57cf26ba9f99c0791978aac3542a62ef",
     "BigTree.Y_GRCh37.V2.250606.vcf.gz": "70203ca6c8879cb774d10045189532797841050f24e8cea81381ba2f7d96031e",
@@ -113,7 +118,7 @@ def prepare(args, tree37, tree38):
     b37, b38 = sites(tree37), sites(tree38)
     kg = {k: v for k, v in sites(args.phase3).items() if v}
     print("Phase 3 unique PASS SNPs", len(kg), "same REF/ALT in BigTree", len(kg.items() & b37.items()))
-    seq37 = sequence(args.ref37, "Y", 59373566, "acb5a25c2f7bd887fd291d7aae21df0151c62ca15bfd64395ac506681f2256de")
+    seq37 = sequence(args.ref37, "Y", 59373566, Y37_SHA256)
     seq38 = sequence(args.ref38, "chrY", 57227415, "5d36b0c6647d1959d66f0a2cd0645d52a316881b7217f80c8a195d2be07460cd")
     forward = chain_hits(args.to38, kg, len(seq37), len(seq38))
     pairs = {i: hits[0] for i, hits in forward.items() if len(hits) == 1 and hits[0][0] == "chrY"}
@@ -135,15 +140,24 @@ def prepare(args, tree37, tree38):
     print("Disjoint positions", len(eligible), "marker IDs", len(ids))
 
 
-def panel(chain):
-    path = Path("disjoint.tsv")
-    record = frozen(path, "dc0314d048d5ff0aa84ba9c679133efa9ef23c81ea7d8cce57af639d8c17d678")
-    verified, _ = read_crosswalk(path, record)
-    frozen(Path("flanks.tsv"), "704558ca8795b0094e3302cf293f9d6746840994aae4ea287f495efd0b56313d")
-    with open("flanks.tsv") as f:
+def audited(path, table_hash, flank_hash):
+    verified, _ = read_crosswalk(path, frozen(path, table_hash))
+    flank = path.with_name("flanks.tsv")
+    frozen(flank, flank_hash)
+    with flank.open() as f:
         supported = {r["id"]: r["strand"] for r in csv.DictReader(f, delimiter="\t")
                      if r["result"] == "supported"}
-    selected = {k: v for k, v in verified.items() if supported.get(k) == v["strand"]}
+    return {k: v for k, v in verified.items() if supported.get(k) == v["strand"]}
+
+
+def disjoint(folder):
+    return audited(folder / "disjoint.tsv",
+                   "dc0314d048d5ff0aa84ba9c679133efa9ef23c81ea7d8cce57af639d8c17d678",
+                   "704558ca8795b0094e3302cf293f9d6746840994aae4ea287f495efd0b56313d")
+
+
+def panel(chain):
+    selected = disjoint(Path("."))
     by_pos = {int(v["hg38"][1]): k for k, v in selected.items()}
     check(len(by_pos) == len(selected) == 7315, "unexpected aliases or panel size")
     links = chain_hits(chain, by_pos, 57227415, 59373566)
@@ -289,12 +303,12 @@ def main():
     choice.add_argument("--yleaf-data", type=Path, help="use frozen Yleaf hg38 marker tree and data")
     args = parser.parse_args()
     try:
-        frozen(args.phase3, "ab44a3c0af218746712864966c05a4b2d6332ca2bfc94dd55b83bf07d4549307")
-        frozen(args.to37, "e3a42338508eee1fa55ab8d0f70054079a3e84ed8c41984ffbf87b5b584d0838")
+        frozen(args.phase3, PHASE3_SHA256)
+        frozen(args.to37, TO37_SHA256)
         selected, tree37, tree38 = cohort(args.bigtree, args.phase3)
         if args.mode == "prepare":
-            frozen(args.to38, "3830230bea2d5850e61b088edb25ec667eeb08df555a53ec3ac25c2a3542302d")
-            frozen(args.markers, "35d610720c9f55da683ef997217a0a7cf0f1182e3cd3002c966601ac6630fc96")
+            frozen(args.to38, TO38_SHA256)
+            frozen(args.markers, HG38_MARKERS_SHA256)
             prepare(args, tree37, tree38)
         else:
             score(args, selected)

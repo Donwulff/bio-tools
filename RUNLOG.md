@@ -2842,3 +2842,164 @@ case result was replaced. The frozen Picard 2.27.1 synthetic reverse-panel
 rerun reported a two-way positive tie on both branches. Both driver summaries
 and sensitivity reports withheld a winner. The full annotation suite passed
 371 unit tests and 40 local-tree checks.
+
+## 2026-12-30 - Single-marker review and external placements
+
+Kept the default scoring rule from `a1d795c`, including positive direct and
+path evidence and abstention on ties. The [899-tip replay](#2026-12-30---path-scoring-replay)
+still gives 848 same-letter, two different-letter and 49 unresolved results.
+The single-marker subset overlaps one of the two disagreements.
+
+### Development controls
+
+The 97 single-marker selections depend on **26 distinct winning loci**.
+One locus accounts for 23 selections. Of the 97, 67 are in the two low-coverage
+1K groups, 38 use a discounted change, 15 have a missing genotype somewhere
+on the selected path and 96 agree at the first letter. In 83 the winning
+locus supplies the only derived call anywhere on the panel.
+
+| Perturbation of the 97 | Result |
+|---|---|
+| Omit the sole derived locus on each winning path | 83 without derived evidence, 13 nonpositive, one different winner |
+| Give all derived loci equal weight | 96 unchanged nodes, one tie |
+| Use only 10,075 additional Phase 3 loci | 13 at the original node, 79 below, four above, one on a different branch |
+
+For the last check, join the broad panel below to unique PASS haploid GT SNPs
+by reciprocal GRCh37 projection, require GRCh37 REF and the oriented allele
+pair to agree and remove every original locus. All 97 additional-panel
+selections match the published first letter. **Separately**, the 33 with no
+derived evidence, 12 nonpositive and four tied in the original 899 replay
+also resolve to the published first letter on the additional panel. Keep all
+49 unresolved in the original result. These extra loci can overlap BigTree
+and share participants, linkage and phylogenetic imputation with the control.
+
+The two disagreements have different explanations.
+
+* **O versus R** depends on the weighting of two competing single-site paths.
+  The R marker Z29150,Y12095 (A→G, one locus despite two aliases) gets 1.
+  The O marker CTS10341 (G→A) gets 0.5. Equal weights tie them. Omitting
+  the R site or scoring only the additional panel favors O. A weighting
+  sensitivity does not establish a sequencing error or justify retuning.
+* **NO versus K** exposes a limitation of comparing the first character.
+  Both BigTree releases say `NO`. BigTree places that tip as sister to a group
+  of 128 N and 273 O tips. In Yleaf the children of K-M2335 are K-Y28299
+  and NO, and NO splits into N and O. The winner descends from K-Y28299.
+  These local splits are compatible even though the labels differ. The exact
+  node equivalence remains unverified. All 27 single-site removals retain the
+  same winning node, as does the additional panel. Keep the original letter
+  discrepancy in the ledger.
+
+### Held-out placement protocol
+
+Used [Hallast et al., Nature 2023](https://www.nature.com/articles/s41586-023-06425-6),
+Methods, Construction and dating of Y phylogeny, and
+[Supplementary Table S1](https://static-content.springer.com/esm/art%3A10.1038%2Fs41586-023-06425-6/MediaObjects/41586_2023_6425_MOESM3_ESM.xlsx).
+The study used high-coverage Illumina genotypes for the phylogeny and
+reported ISOGG v15.73 labels and terminal markers. Compare those placements
+with sequence from the released long-read Y assemblies. Of 43 study rows,
+14 participants and another 20 fathers match BigTree subjects. Screen the
+remaining families against the [1000 Genomes pedigree](https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/technical/working/20130606_sample_info/20130606_g1k.ped),
+including recorded relatives. Neither father-proxy case survives. All nine
+remaining families enter both tests. One FASTA is in the manifest's
+`qc_assembly` subdirectory. This screen can only detect documented overlap.
+
+The [test plan](annotate/hallast_protocol.txt) was fixed locally before assembly scoring (SHA-256
+`a86a42f1c6da3d511f871d300a1aa145e0138d00464d3e889913ab5558377849`).
+Use the first ISOGG letter and also compare the full winning path to the
+terminal marker's node on the frozen Yleaf tree. All nine marker names map
+to one node each. Check coordinates across the hg38 Yleaf, FTDNA, ISOGG and
+YBrowse tables, including comma-separated aliases. Withhold the nine distinct
+positions from **every** assembly, even when testing a different family.
+
+* Primary panel uses the same 951 loci. None intersects a withheld site.
+* Broader panel starts from 131,444 alphanumeric Yleaf names unique by
+  name and position. Apply the same reciprocal and exact-context tests.
+  90,667 pass the crosswalk and 88,570 pass the flank check considered
+  separately. Joining both on strand and requiring the Yleaf node and allele
+  match leaves 88,238 loci, including 943 of the original 951. Withholding
+  five leaves 88,233. This panel has no Phase 3 or BigTree site exclusion.
+
+Search all contigs of each assembly for exactly one pair of matching 51-base
+flanks, counting both orientations and excluding the center. Never join across
+a contig boundary. Call only a center in the oriented allele pair. Count absent
+contexts, multiple hits and other bases separately as no-calls. Use each build's
+own REF/ALT for weighting. Both representations query the same sequence.
+
+### Held-out results
+
+Each line counts nine families once. The hs1 representation produced the
+same states, winning nodes and unresolved reasons as hg38. The last four
+columns compare **resolved** endpoints to the published marker's Yleaf node.
+
+| Panel | Same first letter | Different | Unresolved | Single support | Exact | Above | Below | Divergent |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Original 951 | 9 | 0 | 0 | 3 | 1 | 2 | 6 | 0 |
+| Broader 88,233 | 8 | 0 | 1 tie | 0 | 0 | 0 | 8 | 0 |
+
+Both tied leaders on the broader panel were descendants of the published
+node and shared its first letter. The tie remains **one unresolved placement**.
+The expected label never selects a winner.
+
+After withholding the terminal sites, the primary panel had direct markers
+at only four published nodes and markers at or below seven. Since a winner
+needs direct evidence, two branches could never reach the published depth.
+The seven exact or deeper calls account for every reachable branch. Both
+shallower calls thus reflect gaps in marker coverage. The broader panel
+represented eight nodes directly and all nine at or below the published
+depth. Deeper endpoints follow the published branch but the additional
+descent lacks independent confirmation. One broader-panel winner had
+ancestral evidence on its path. None did on the primary panel.
+
+| Panel | Callable / attempted | Absent context | Multiple hits | Other center |
+|---|---:|---:|---:|---:|
+| Original | 8,439 / 8,559 | 118 | 2 | 0 |
+| Broader | 788,149 / 794,097 | 5,715 | 201 | 32 |
+
+The nine selected families cover only four first letters (E, O, Q and R).
+Even under an idealized binomial model,
+nine matches out of nine give a two-sided exact 95% interval of roughly
+66–100%. The selected families cannot establish a population accuracy rate.
+The independence here lies in the held-out families relative to the 899 and
+in the sequencing evidence relative to the published phylogeny. Some
+participants or fathers occur elsewhere in Phase 3. Shared variant discovery,
+linked sites, nomenclature and catalogue contributions remain possible.
+These data do not test independently generated native hg38 and hs1 calls or
+alignment differences. Reserve new families for evaluating any rule changes
+suggested by these results.
+
+### Reproduce the placement review
+
+Use the [original preparation](#reproduce-the-aggregate-control), including
+its frozen YBrowse VCFs, subset FASTAs and both audits in `$WORK`. Set
+`YLEAF_DATA` as in the [path replay](#label-approximation-and-reproduction).
+Use fresh external directories `BROAD` and `STUDY` and absolute paths.
+Keep the crosswalk companions. The study commands additionally use openpyxl
+(tested with 3.1.5) and curl. Save the linked S1 workbook as `tables.xlsx`,
+the linked pedigree as `families.ped` and the
+[HGSVC3 manifest](https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/HGSVC3/working/20230412_sigY_assembly_data/MANIFEST_20230412_sigY_assembly_data.tsv)
+as `manifest.tsv` under `$STUDY`. The scripts pin these inputs by SHA-256.
+`fetch` downloads only the nine selected FASTAs (558 MB total) and checks
+size and manifest MD5. It will also check pre-staged files without downloading
+them again. Use a fresh directory after a partial download.
+
+```bash
+set -eu
+cd "$BROAD"
+tool="$REPO_ROOT/annotate/replay_placements.py"
+python3 "$tool" ids --yleaf-data "$YLEAF_DATA"
+bcftools view -G --no-version -i "ID=@broad.ids" -Oz "$YB_HG38" -o hg38.vcf.gz
+bcftools view -G --no-version -i "ID=@broad.ids" -Oz "$YB_HS1" -o hs1.vcf.gz
+set -- --id-list broad.ids --markers-hg38 hg38.vcf.gz --markers-hs1 hs1.vcf.gz \
+  --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1"
+python3 "$REPO_ROOT/annotate/marker_crosswalk.py" "$@" \
+  --chain-hg38-to-hs1 "$CHAIN_HG38_TO_HS1" --chain-hs1-to-hg38 "$CHAIN_HS1_TO_HG38" \
+  --out broad.tsv
+python3 "$REPO_ROOT/annotate/check_marker_flanks.py" "$@" --width 51 --out flanks.tsv
+
+set -- --original "$WORK" --broad "$BROAD" --yleaf-data "$YLEAF_DATA" --bigtree "$BIGTREE"
+python3 "$REPO_ROOT/annotate/review_bigtree_control.py" "$@" \
+  --phase3 "$PHASE3" --ref37 "$REF37" --to37 "$TO37" --to38 "$TO38"
+python3 "$tool" fetch --study "$STUDY" --bigtree "$BIGTREE"
+python3 "$tool" assemblies "$@" --study "$STUDY" --markers "$YB_HG38" \
+  --ref-hg38 "$REF_HG38" --ref-hs1 "$REF_HS1"
+```

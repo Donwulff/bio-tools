@@ -49,7 +49,8 @@ Notes:
   quotes in marker labels through the existing CSV readers. Ordinary unquoted field encoding and the
   first 14 column positions are unchanged; AD does not change marker/genotype classification rules.
 
-Focused annotation regression checks (no sample inputs; indexed-reference checks need pysam):
+Focused annotation tests use synthetic inputs. Indexed-reference checks need
+pysam and placement checks need Biopython.
 
 ```bash
 sh annotate/run_tests.sh
@@ -261,6 +262,24 @@ original pooled control. Keep all working files external. This test holds genoty
 fixed and changes marker representation. It cannot validate independent placements
 or compare native callsets. Keep these samples out of any held-out evaluation
 of changes motivated by the results.
+
+### replay_placements.py and review_bigtree_control.py
+
+[Reproduce the placement review](../RUNLOG.md#reproduce-the-placement-review)
+in external directories. These are aggregate checks on specific frozen public
+releases. `replay_placements.py ids` prepares the broader Yleaf marker list
+for the two audits. `review_bigtree_control.py` compares the original control
+with support removed, equal derived weights and a disjoint set of additional
+Phase 3 sites. These extra sites come from the same callset and participants.
+
+For the separate Hallast comparison use `replay_placements.py fetch` to stage
+or verify the nine selected assemblies and `assemblies` to score them after
+withholding the published terminal loci. These modes use openpyxl for study
+metadata. Fetch needs curl for missing files. Keep the study files, assemblies
+and all identifiers outside the repository. See the [outcome definitions and
+limitations](../RUNLOG.md#held-out-results) before interpreting first letters
+or comparing terminal depth. Two orientations of the same assembly do not
+measure native callset agreement.
 
 ### y_rank_sensitivity.py
 

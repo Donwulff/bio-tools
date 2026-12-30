@@ -40,7 +40,7 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
    not regenerated. Source/emitted-panel hashes and status companions are implemented.
    [Reverse controls](RUNLOG.md#2026-12-29---reverse-strand-controls) now cover
    677 strand-checked sites including 129 A/T or C/G SNPs. Review the five conflicting
-   ancestral assignments separately. Matched-panel expected-path QC remains open.
+   ancestral assignments separately. Native paired-call expected-path QC remains open.
    Block-indel interpretation remains unsupported.
 10. Dual-Y requires an [explicit ranking mode](annotate/LIFTOVER.md#rank-a-matched-panel).
     `--verified-panel` filters before ranking. [Sensitivity tests](RUNLOG.md#2026-12-29---ranking-sensitivity-and-reporting)
@@ -48,8 +48,10 @@ These tooling tasks do not authorize changes to registered thresholds or new sam
     selected clade. [Four scoring rules](annotate/README.md#y_rank_sensitivitypy) were
     compared on fixed calls. The [899-tip control](RUNLOG.md#2026-12-30---bigtree-scoring-stress-test)
     exposed sparse clades winning with zero derived votes. [Path scoring](RUNLOG.md#2026-12-30---path-scoring-replay)
-    now requires positive support and reports unresolved cases separately. Review
-    mapping coverage, follow the [independent validation plan](SITUATION.md#next-work-in-order)
+    now requires positive support and reports unresolved cases separately. The
+    [single-site and held-out checks](RUNLOG.md#2026-12-30---single-marker-review-and-external-placements)
+    cover sensitivity and nine external families. Check terminal depth, follow the
+    [native callset plan](SITUATION.md#next-work-in-order)
     and preserve the [frozen baseline](SETUP.md#frozen-comparison-baseline).
     Extend comparator freshness and schema checks to other drivers. Separate descriptive
     label/marker scores from topology-based placement. Do not present DP sums as supporting-molecule

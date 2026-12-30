@@ -20,6 +20,7 @@ were not rerun or changed.
 | December 29 reverse controls | [Chain-independent strand check](annotate/README.md#check_marker_flankspy) and [677-site synthetic comparison](RUNLOG.md#2026-12-29---reverse-strand-controls) include A/T, C/G, missing calls and deliberate conflicts. The tested Yleaf T2T table retained hg38 alleles. Five YBrowse ancestry conflicts remain unresolved. |
 | December 30 scoring stress test | [899 BigTree matches](RUNLOG.md#2026-12-30---bigtree-scoring-stress-test) exposed automatic winners with zero derived votes in 580 cases. Shared sources, phylogenetic imputation and a single callset limit this to a diagnostic. |
 | December 30 path ranking | [Path-local voting and abstention](annotate/README.md#choosing-a-topology) replace automatic pooled votes. The [899-tip replay](RUNLOG.md#2026-12-30---path-scoring-replay) with the explicit Yleaf tree resolved 850 and left 49 unresolved. Label-only inference performed poorly. |
+| December 30 placement review | [Single-site review](RUNLOG.md#development-controls) found one weight-sensitive disagreement and one compound label with compatible local topology. [Nine held-out families](RUNLOG.md#held-out-results) yielded nine same-letter calls on 951 loci and eight plus a tie on the broader panel. Only one primary endpoint matched the published node exactly. |
 
 Use **`--verified-panel panel.ids --yleaf-data "$YLEAF_DATA"`** for matched
 automatic rankings with the frozen Yleaf tree. Check each `ranking_decision`.
@@ -32,18 +33,19 @@ rejects alongside both audits.
 
 ### Next work in order
 
-1. **Review the limits of the path replay.** Investigate the two first-letter
-   disagreements, single-locus support and the 49 unresolved outcomes separately.
-   Preserve the 899 as development controls. Review marker-to-node coverage and
-   ambiguous labels before widening the map. Do not fill missing tree evidence
-   from the label approximation or tune the rule to these samples.
-2. **Design a separate placement benchmark.** The 899 BigTree matches are now
-   development controls. Excluding published tree variants still leaves shared
-   samples, imputation and linked evidence. Find independent expected paths
-   and native calls on both builds. Freeze topology, comparable evidence,
-   missingness, abstention and tie rules before comparing scoring approaches.
-   Test stability under missing evidence and marker ascertainment. Keep training
-   and evaluation samples separate.
+1. **Check terminal resolution.** The [held-out comparison](RUNLOG.md#held-out-results)
+   tests the same assembly sequence in both orientations. Seek independent
+   downstream placements for the below-node results. Both primary upstream
+   stops lacked markers in the expected subtree. Quantify such coverage gaps
+   before evaluating new panels. Preserve the broader-panel tie.
+   Keep the original 49 unresolved results separate from the additional-site
+   diagnostic. Use [the replay commands](RUNLOG.md#reproduce-the-placement-review).
+2. **Test native callsets on new families.** Find independently established
+   placements and matched native hg38 and hs1 evidence across more clades.
+   Screen family and marker overlap, freeze masks, scoring and abstention,
+   and report exact, above, below, divergent and unresolved counts. Keep
+   the 899 development controls and nine tested families out of evaluation
+   of changes informed by them. Do not tune on the published terminal labels.
 3. **Review unresolved marker definitions.** Seek independent ancestral assignments
    for M9406, Y8325, YP2257, YP2258 and YP2260. Keep them out of the controls.
    Recheck Y29390's displaced context and the repeated windows separately. The
